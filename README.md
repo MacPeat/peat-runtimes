@@ -6,6 +6,7 @@ Build inputs, patch series and workflows for the Wine runtimes and graphics comp
 | --- | --- |
 | Wine for Intel under Rosetta | [Source pins](inputs.json) and [patches](patches/) |
 | Native Apple silicon Wine and FEX | [Source pins](inputs-arm64.json), [Wine patches](patches-arm64/) and [FEX](fex/) |
+| Wine 10 fixes, x86_64 MoltenVK and optional libraries | [Component build scripts, source and patches](components/) |
 | Runtime distributions | [Build workflows](.github/workflows/) and [notices](NOTICE.md) |
 | The packages offered by the app | [Peat Catalog](https://github.com/MacPeat/peat-catalog) |
 | How a game runs | [Peat Compatibility](https://github.com/MacPeat/peat-compatibility) |

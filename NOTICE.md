@@ -1,5 +1,7 @@
 # Components and licences
 
+The [component builders](components/) and the x86_64 MoltenVK workflow were imported from [Highball at ed0b0a0](https://github.com/gauthierpiarrette/highball/tree/ed0b0a0d21efb53666861749161e22e09cd916dc). The [original GPL-3.0 text](components/LICENSE) accompanies that code. Keep the individual component licences and notices with any resulting distributions.
+
 | Component | Source | Licence | Bundled |
 |---|---|---|---|
 | Wine (CrossOver sources) | media.codeweavers.com/pub/crossover/source | LGPL-2.1-or-later | yes, as the engine |
