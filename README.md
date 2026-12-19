@@ -1,10 +1,22 @@
-# highball-engine
+# Peat Runtimes
 
-The Wine engine build for [Highball](https://github.com/gauthierpiarrette/highball), as a
-reproducible recipe: pinned upstream sources, a small patch series, and a CI workflow that turns
-them into an engine tarball the app can install.
+Build inputs, patch series and workflows for the Wine runtimes and graphics components used by [Peat](https://github.com/MacPeat/Peat) on macOS. This repository is a fork of [Highball Engine](https://github.com/gauthierpiarrette/highball-engine). Its Git history, source pins, notices and upstream build notes are preserved.
 
-## What ships
+| To change | Start here |
+| --- | --- |
+| Wine for Intel under Rosetta | [Source pins](inputs.json) and [patches](patches/) |
+| Native Apple silicon Wine and FEX | [Source pins](inputs-arm64.json), [Wine patches](patches-arm64/) and [FEX](fex/) |
+| Runtime distributions | [Build workflows](.github/workflows/) and [notices](NOTICE.md) |
+| The packages offered by the app | [Peat Catalog](https://github.com/MacPeat/peat-catalog) |
+| How a game runs | [Peat Compatibility](https://github.com/MacPeat/peat-compatibility) |
+
+A build here does not change installed engines. Once a build has been tested and published with its corresponding sources, add the artifact URL and SHA-256 to a new package record in the catalog. Existing profiles still reference the original upstream releases. No Peat runtime release is implied by this fork.
+
+## Upstream build notes
+
+The following notes describe Highball's engine lines and release practices.
+
+### What ships
 
 Two engine lines are built here. The Intel line is Highball's opt-in Wine 11 engine (the
 `x64-crossover26.3-r*` revisions in the app's engine manifests), next to the default Wine 10 engine.
