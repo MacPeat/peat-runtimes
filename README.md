@@ -13,11 +13,15 @@ Build inputs, patch series and workflows for the Wine runtimes and graphics comp
 
 A build here does not change installed engines. Once a build has been tested and published with its corresponding sources, add the artifact URL and SHA-256 to a new package record in the catalog. Existing profiles still reference the original upstream releases. No Peat runtime release is implied by this fork.
 
-## Age of Empires IV
+## Wine 11.0 from CrossOver 26.3
 
-The [r8 release](https://github.com/MacPeat/peat-runtimes/releases/tag/aoe4-r8) pairs Wine 11 from the CrossOver 26.3 sources with the shared x87sidecar helper. The [Wine patches](patches/README.md) include the Rosetta checks in 0032 and the private ADL module in 0043. The [helper patch](x87sidecar/patches/README.md) is applied to the revision in [inputs.json](inputs.json). Peat Catalog selects these components for the AoE IV profile. Peat Compatibility carries the opt-in recipe that sets `HB_AOE4=1` for the game.
+The [December 16 build](https://github.com/MacPeat/peat-runtimes/releases/tag/engine-wine-11.0-20261216T055418Z) supplies Wine and the shared x87sidecar helper for Apple silicon running x86_64 games with Rosetta. Peat Catalog pairs the same two archives with D3DMetal 4.0 beta 3 in r36 and D3DMetal 3 in r37. The [Wine patches](patches/README.md) and [helper patch](x87sidecar/patches/README.md) apply to the revisions in [inputs.json](inputs.json).
 
-To run the native regression checks from this checkout, use `bash tests/aoe4/run.sh /path/to/patched/sources/wine`. On Apple silicon, repeat with `arch -x86_64 /bin/bash tests/aoe4/run.sh /path/to/patched/sources/wine` to cover the Intel relocator and cache under Rosetta. The [Windows probe](tests/aoe4/test_driver_load.c) checks that only the verified game can load ADL.
+### Testing the optional driver fix
+
+The Age of Empires IV recipe sets `HB_AOE4=1` only for that game. The Wine patches in 0032 and 0043 check the process before making the private ADL module available.
+
+Run `bash tests/aoe4/run.sh /path/to/patched/sources/wine` from this checkout. On Apple silicon, repeat with `arch -x86_64 /bin/bash tests/aoe4/run.sh /path/to/patched/sources/wine` to cover the Intel relocator and cache under Rosetta. The [Windows probe](tests/aoe4/test_driver_load.c) checks that only the verified process can load ADL.
 
 ## Upstream build notes
 
