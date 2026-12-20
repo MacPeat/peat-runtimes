@@ -8,7 +8,7 @@ Build inputs, patch series and workflows for the Wine runtimes and graphics comp
 | Native Apple silicon Wine and FEX | [Source pins](inputs-arm64.json), [Wine patches](patches-arm64/) and [FEX](fex/) |
 | Wine 10 fixes, x86_64 MoltenVK and optional libraries | [Component build scripts, source and patches](components/) |
 | Runtime distributions | [Build workflows](.github/workflows/) and [notices](NOTICE.md) |
-| The packages offered by the app | [Peat Catalog](https://github.com/MacPeat/peat-catalog) |
+| The packages offered by the app | [`Packages/PeatCatalog` in Peat](https://github.com/MacPeat/Peat/tree/ae40724ce54d8079ff29142c5b5a88f31e0e5da2/Packages/PeatCatalog) |
 | How a game runs | [Peat Compatibility](https://github.com/MacPeat/peat-compatibility) |
 
 A build here does not change installed engines. Once a build has been tested and published with its corresponding sources, add the artifact URL and SHA-256 to a new package record in the catalog. Existing profiles still reference the original upstream releases. No Peat runtime release is implied by this fork.

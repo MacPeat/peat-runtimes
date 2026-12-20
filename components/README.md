@@ -1,6 +1,6 @@
 # Runtime components
 
-These are the standalone component builders from [Highball at ed0b0a0](https://github.com/gauthierpiarrette/highball/tree/ed0b0a0d21efb53666861749161e22e09cd916dc). Paths such as `Scripts/build-audiobuf.sh` and `spike/patches/` in older [catalog entries](https://github.com/MacPeat/peat-catalog/tree/main/packages) are relative to this directory. The [original license](LICENSE) and [component notices](../NOTICE.md) apply.
+These are the standalone component builders from [Highball at ed0b0a0](https://github.com/gauthierpiarrette/highball/tree/ed0b0a0d21efb53666861749161e22e09cd916dc). Paths such as `Scripts/build-audiobuf.sh` and `spike/patches/` in older [catalog entries](https://github.com/MacPeat/Peat/tree/ae40724ce54d8079ff29142c5b5a88f31e0e5da2/Packages/PeatCatalog/packages) are relative to this directory. The [original license](LICENSE) and [component notices](../NOTICE.md) apply.
 
 Run the relevant script from `components/` on macOS with Xcode. These commands produce local files. Review each artifact and its source before publishing, then add its URL and digest to the catalog. A Peat build picks up a change when it pins a catalog revision with the new profile.
 
