@@ -13,6 +13,12 @@ Build inputs, patch series and workflows for the Wine runtimes and graphics comp
 
 A build here does not change installed engines. Once a build has been tested and published with its corresponding sources, add the artifact URL and SHA-256 to a new package record in the catalog. Existing profiles still reference the original upstream releases. No Peat runtime release is implied by this fork.
 
+## Age of Empires IV
+
+The [r8 release](https://github.com/MacPeat/peat-runtimes/releases/tag/aoe4-r8) pairs Wine 11 from the CrossOver 26.3 sources with the shared x87sidecar helper. The [Wine patches](patches/README.md) include the Rosetta checks in 0032 and the private ADL module in 0043. The [helper patch](x87sidecar/patches/README.md) is applied to the revision in [inputs.json](inputs.json). Peat Catalog selects these components for the AoE IV profile. Peat Compatibility carries the opt-in recipe that sets `HB_AOE4=1` for the game.
+
+To run the native regression checks from this checkout, use `bash tests/aoe4/run.sh /path/to/patched/sources/wine`. On Apple silicon, repeat with `arch -x86_64 /bin/bash tests/aoe4/run.sh /path/to/patched/sources/wine` to cover the Intel relocator and cache under Rosetta. The [Windows probe](tests/aoe4/test_driver_load.c) checks that only the verified game can load ADL.
+
 ## Upstream build notes
 
 The following notes describe Highball's engine lines and release practices.
@@ -28,15 +34,15 @@ Simulator 2024), and to nothing else.
 
 ## Patches at a glance
 
-149 patches across six folders. Each folder's README starts with a table, one line per
+152 patches across six folders. Each folder's README starts with a table, one line per
 patch: what it fixes, the game or program that needed it, what kind of change it is, and where it
 stands upstream. The paragraphs under each table give the details and the measurements.
 
 | Folder | Patches | On top of | Engine line |
 |---|---|---|---|
-| [`patches/`](patches/) | 33 | CodeWeavers' CrossOver 26.3 Wine source | Intel (Wine 11, `x64-crossover26.3-r*`) |
+| [`patches/`](patches/) | 34 | CodeWeavers' CrossOver 26.3 Wine source | Intel (Wine 11, `x64-crossover26.3-r*`) |
 | [`x87sidecar/patches/`](x87sidecar/patches/) | 1 | x87sidecar at `052944f` | Intel (Wine 11 on Rosetta) |
-| [`patches-arm64/`](patches-arm64/) | 41 | WineHQ Wine 11.18 | arm64 |
+| [`patches-arm64/`](patches-arm64/) | 43 | WineHQ Wine 11.18 | arm64 |
 | [`fex/patches/`](fex/patches/) | 35 | FEX 2610 | arm64 |
 | [`moltenvk-arm64/`](moltenvk-arm64/) | 17 + 4 | MoltenVK 1.4.2 and the SPIRV-Cross it pins | arm64 |
 | [`renderers-arm64/`](renderers-arm64/) | 14 + 1 + 3 | vkd3d-proton 3.0.1, dxil-spirv and DXVK | arm64 |

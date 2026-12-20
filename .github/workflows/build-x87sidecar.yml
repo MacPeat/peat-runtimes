@@ -27,8 +27,8 @@ jobs:
         id: source
         run: |
           set -euo pipefail
-          repo=$(python3 -c 'import json;print(json.load(open("inputs.json"))["x87sidecar"]["repo"])')
-          commit=$(python3 -c 'import json;print(json.load(open("inputs.json"))["x87sidecar"]["commit"])')
+          repo=$(plutil -extract x87sidecar.repo raw -o - inputs.json)
+          commit=$(plutil -extract x87sidecar.commit raw -o - inputs.json)
           git clone --quiet "$repo" src
           git -C src checkout --quiet "$commit"
           git -C src log --oneline -1
@@ -52,7 +52,7 @@ jobs:
       - name: package
         run: |
           set -euo pipefail
-          tag=$(python3 -c 'import json;print(json.load(open("inputs.json"))["x87sidecar"]["tag"])')
+          tag=$(plutil -extract x87sidecar.tag raw -o - inputs.json)
           name="x87sidecar-$tag-$(date -u +%Y%m%dT%H%M%SZ)"
           out="$RUNNER_TEMP/out/$name"; mkdir -p "$out/x87sidecar"
           cp src/build/bin/x87sidecar "$out/x87sidecar/"

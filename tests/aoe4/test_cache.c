@@ -120,5 +120,20 @@ int main(int argc,char **argv) {
  memcpy(ring+destination,branch,sizeof(branch));
  assert(aoe_cache_target((uintptr_t)ring+destination)==(uintptr_t)ring+destination);
  assert(ring_queries==(aoe_cache_auto_discovered ? 1 : 0));
+ /* Check the same on-disk counters used to verify a live trial. */
+ const char *directory = getenv("HB_AOE4_COUNTERS_DIR");
+ if (directory) {
+  char path[1024];
+  uint64_t counters[20];
+  int length = snprintf(path, sizeof(path), "%s/codecache-%u.bin", directory, (unsigned)getpid());
+  assert(length > 0 && length < (int)sizeof(path));
+  FILE *file = fopen(path, "rb");
+  assert(file && fread(counters, sizeof(counters), 1, file) == 1);
+  fclose(file);
+  assert(counters[0] == 0x414f454341434831ULL && counters[1] == 1);
+  assert(counters[2] == (uint64_t)getpid() && counters[3] == 16);
+  assert(counters[5] > 0 && counters[6] > 0);
+  puts("PASS: recorded redirects and cache hits");
+ }
  puts("PASS: deduplication, executable result, original bytes, PC mapping, fallback");
 }

@@ -5,9 +5,13 @@ wine_source=${1:?usage: tests/aoe4/run.sh /absolute/path/to/patched/wine}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cc=${CC:-cc}
+unset HB_AOE4_COUNTERS_DIR
 common=(-std=gnu11 -O2 -I"$wine_source/dlls/ntdll/unix")
 digest_flags=(-Wno-deprecated-declarations)
-if [[ $(uname -s) != Darwin ]]; then
+if [[ $(uname -s) == Darwin ]]; then
+  # Apple's cc can default to arm64 even when the test shell runs under Rosetta.
+  common+=(-arch "$(uname -m)")
+else
   digest_flags+=(-I"$test_dir/compat" -lcrypto)
 fi
 "$cc" "${common[@]}" "$test_dir/test_guard.c" "${digest_flags[@]}" -o "$work/guard"
@@ -28,7 +32,6 @@ if [[ $(uname -m) == x86_64 ]]; then
   "$work/cache" auto
   "$work/cache" auto-invalid
   HB_AOE4_COUNTERS_DIR="$work/counters" "$work/cache"
-  python3 "$test_dir/cache-stats.py" "$work/counters" --require-active
 else
   echo "SKIP: relocator and executable cache tests require x86_64 (run under Rosetta on macOS)"
 fi
