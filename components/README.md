@@ -13,6 +13,12 @@ Run the relevant script from `components/` on macOS with Xcode. These commands p
 | x86_64 MoltenVK | [Build workflow](../.github/workflows/build-moltenvk.yml) | The workflow defines the tag, SDK and patch order |
 | lsfg-metal | `Scripts/build-lsfg.sh macos-local /path/to/lsfg-metal` | Rust and an lsfg-metal checkout |
 
+### Windows application helpers
+
+[windows/build.sh](windows/build.sh) builds the Epic launcher stand-in and the Discord pipe bridge with x86_64 MinGW-w64. These two programs run under Wine. Their sources come from the same upstream app revision as the other components. The probe in `windows/discord-bridge` is for testing.
+
+Run `windows/build.sh` from this directory. The script omits link timestamps and prints SHA-256 digests for the programs in `dist/windows`. Build twice with the same compiler and compare the files before updating Peat's `Vendor/Windows` directory and checksums. Peat developers can then build the macOS app with Xcode alone.
+
 ### Older MinGW headers
 
 MinGW-w64 12 lacks the device factory interface. If the compiler reports this error, use a newer toolchain or supply the [v14 header](https://github.com/mingw-w64/mingw-w64/blob/v14.0.0/mingw-w64-headers/include/d3d12.h) for this build only. Run these commands from this directory.
