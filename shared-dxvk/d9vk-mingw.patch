@@ -1,0 +1,7 @@
+--- a/src/d3d9/d3d9_query.cpp
++++ b/src/d3d9/d3d9_query.cpp
+@@ -83,3 +83,3 @@
+       case D3DQUERYTYPE_VCACHE:               return sizeof(D3DDEVINFO_VCACHE);
+-      case D3DQUERYTYPE_RESOURCEMANAGER:      return sizeof(D3DDEVINFO_RESOURCEMANAGER);
++      case D3DQUERYTYPE_RESOURCEMANAGER:      return sizeof(D3DDEVINFO_D3DRESOURCEMANAGER);
+       case D3DQUERYTYPE_VERTEXSTATS:          return sizeof(D3DDEVINFO_D3DVERTEXSTATS);

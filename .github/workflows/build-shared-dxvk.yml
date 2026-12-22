@@ -1,0 +1,36 @@
+name: Build shared DXVK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install cross-compilers and shader tools
+        run: brew install mingw-w64 meson ninja glslang xz
+      - name: Compile and verify both Wine architectures
+        run: |
+          mkdir -p "$RUNNER_TEMP/dxvk"
+          cd "$RUNNER_TEMP/dxvk"
+          "$GITHUB_WORKSPACE/shared-dxvk/build.sh"
+          cd dist
+          shasum -a 256 -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: shared-dxvk-logs
+          path: ${{ runner.temp }}/dxvk/logs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shared-dxvk
+          path: ${{ runner.temp }}/dxvk/dist
+          if-no-files-found: error
+          compression-level: 0

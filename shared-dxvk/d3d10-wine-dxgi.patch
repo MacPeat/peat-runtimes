@@ -1,0 +1,8 @@
+--- a/src/d3d10/d3d10_core.cpp
++++ b/src/d3d10/d3d10_core.cpp
+@@ -31 +31,4 @@
+-    if (FAILED(hr))
++    // Wine 10's DXGI can report DXGI_ERROR_UNSUPPORTED for ID3D10Device
++    // on a working MoltenVK adapter. Let DXVK validate the requested
++    // feature level and create the device through its D3D11 core.
++    if (FAILED(hr) && hr != DXGI_ERROR_UNSUPPORTED)
