@@ -8,14 +8,14 @@ Build inputs, patch series and workflows for the Wine runtimes and graphics comp
 | Native Apple silicon Wine and FEX | [Source pins](inputs-arm64.json), [Wine patches](patches-arm64/) and [FEX](fex/) |
 | Wine 10 fixes, x86_64 MoltenVK and optional libraries | [Component build scripts, source and patches](components/) |
 | Runtime distributions | [Build workflows](.github/workflows/) and [notices](NOTICE.md) |
-| The packages offered by the app | [`Packages/PeatCatalog` in Peat](https://github.com/MacPeat/Peat/tree/ae40724ce54d8079ff29142c5b5a88f31e0e5da2/Packages/PeatCatalog) |
+| The packages offered by the app | [Peat Catalog and engine sources](https://github.com/MacPeat/Peat/tree/main/Packages/PeatCatalog#engine-sources) |
 | How a game runs | [Peat Compatibility](https://github.com/MacPeat/peat-compatibility) |
 
-A build here does not change installed engines. Once a build has been tested and published with its corresponding sources, add the artifact URL and SHA-256 to a new package record in the catalog. Existing profiles still reference the original upstream releases. No Peat runtime release is implied by this fork.
+After testing a build and publishing its sources, add its artifact URL and SHA-256 to a new catalog record. Keep older records available for installed profiles. The [notices](NOTICE.md) identify upstream projects and the builds that Peat downloads from other publishers.
 
 ## Wine 11.0 from CrossOver 26.3
 
-The [December 16 build](https://github.com/MacPeat/peat-runtimes/releases/tag/engine-wine-11.0-20261216T055418Z) supplies Wine and the shared x87sidecar helper for Apple silicon running x86_64 games with Rosetta. Peat Catalog pairs the same two archives with D3DMetal 4.0 beta 3 in r36 and D3DMetal 3 in r37. The [Wine patches](patches/README.md) and [helper patch](x87sidecar/patches/README.md) apply to the revisions in [inputs.json](inputs.json).
+The [December 16 release](https://github.com/MacPeat/peat-runtimes/releases/tag/engine-wine-11.0-20261216T055418Z) contains [himbeles’ Wine build](https://github.com/himbeles/highball-engine-aoe4/releases/tag/aoe4-r8) from [CodeWeavers’ CrossOver 26.3.0 sources](https://www.codeweavers.com/crossover/source) and a patched build of [athei’s x87sidecar](https://github.com/athei/x87sidecar/tree/052944fc613e187f5e238bfa362b411787045d6b). Profiles r36 through r38 use the same archives. The [Wine patches](patches/README.md) and [helper patch](x87sidecar/patches/README.md) apply to the revisions in [inputs.json](inputs.json).
 
 ### Testing the optional driver fix
 
@@ -88,8 +88,8 @@ recipe sets it), "off-switch: VAR" that it is on unless the variable turns it of
 
 ## Provenance and credit
 
-- CodeWeavers, for CrossOver and for publishing its sources.
-- Gcenx, whose Sikarugir engine Highball has shipped on since its first release.
+- [CodeWeavers](https://www.codeweavers.com/crossover/source), for CrossOver and for publishing its sources.
+- [Gcenx](https://github.com/Gcenx), whose [Sikarugir engine](https://github.com/Sikarugir-App/Engines) Highball has shipped on since its first release.
 - frankea, whose [winecx-gptk](https://github.com/frankea/winecx-gptk) workflow showed that a
   clean-room CI build of the CrossOver tree on hosted macOS runners is practical; the workflow
   here is written independently but follows the same shape (pinned inputs, nix-free where
