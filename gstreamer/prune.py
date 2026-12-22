@@ -2,7 +2,7 @@
 # gstreamer/prune.py <GStreamer.framework> [--thin]: keeps the plugins Wine's winegstreamer can use for games (Media
 # Foundation and DirectShow playback: containers, parsers, decoders, conversion) and exactly the libraries they and
 # winegstreamer link (an otool closure over @rpath names), and drops everything else. Optionally thins every Mach-O
-# to arm64 and signs it ad hoc. applemedia (VideoToolbox decoding, vtdec_hw outranks avdec_h264) comes with
+# to arm64 (--thin) or x86_64 (--thin-x86_64) and signs it ad hoc. applemedia (VideoToolbox decoding, vtdec_hw outranks avdec_h264) comes with
 # GStreamer's own MoltenVK through libgstvulkan, a second copy next to Wine's in the same process; measured
 # harmless (Microsoft Flight Simulator 2024's 4K intro and loading videos decoded in hardware on 2026-10-15,
 # where FFmpeg had taken two cores for the whole boot). Prints what stays.
@@ -17,7 +17,8 @@ WINE_LIBS = """libgstreamer-1.0.0.dylib libgstvideo-1.0.0.dylib libgstaudio-1.0.
 libgstbase-1.0.0.dylib libgobject-2.0.0.dylib libglib-2.0.0.dylib libintl.8.dylib""".split()
 KEEP_TOOLS = ["bin/gst-inspect-1.0", "bin/gst-launch-1.0", "libexec/gstreamer-1.0/gst-plugin-scanner"]
 
-fw = os.path.abspath(sys.argv[1]); thin = "--thin" in sys.argv
+fw = os.path.abspath(sys.argv[1])
+thin = "x86_64" if "--thin-x86_64" in sys.argv else "arm64" if "--thin" in sys.argv else None
 V = os.path.join(fw, "Versions/1.0"); lib = os.path.join(V, "lib"); pdir = os.path.join(lib, "gstreamer-1.0")
 
 def deps(f):
@@ -66,7 +67,7 @@ if thin:
             if os.path.islink(p): continue
             archs = subprocess.run(["lipo", "-archs", p], capture_output=True, text=True).stdout.split()
             if "x86_64" in archs and "arm64" in archs:
-                subprocess.run(["lipo", "-thin", "arm64", p, "-output", p], check=True)
+                subprocess.run(["lipo", "-thin", thin, p, "-output", p], check=True)
                 subprocess.run(["codesign", "-f", "-s", "-", p], check=True, capture_output=True)
 print("plugins kept:", len(plugins), "missing:", [os.path.basename(m) for m in missing])
 print("libraries kept:", len(needed), "files removed:", removed)

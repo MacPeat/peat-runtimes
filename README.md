@@ -5,6 +5,7 @@ Build inputs, patch series and workflows for the Wine runtimes and graphics comp
 | To change | Start here |
 | --- | --- |
 | Wine for Intel under Rosetta | [Source pins](inputs.json) and [patches](patches/) |
+| Shared x86_64 libraries for CrossOver and Sikarugir | [Build instructions and source pins](shared-runtime/) · [Build workflow](.github/workflows/build-shared-runtime.yml) |
 | Native Apple silicon Wine and FEX | [Source pins](inputs-arm64.json), [Wine patches](patches-arm64/) and [FEX](fex/) |
 | Wine 10 fixes, x86_64 MoltenVK and optional libraries | [Component build scripts, source and patches](components/) |
 | Runtime distributions | [Build workflows](.github/workflows/) and [notices](NOTICE.md) |
@@ -13,9 +14,13 @@ Build inputs, patch series and workflows for the Wine runtimes and graphics comp
 
 After testing a build and publishing its sources, add its artifact URL and SHA-256 to a new catalog record. Keep older records available for installed profiles. The [notices](NOTICE.md) identify upstream projects and the builds that Peat downloads from other publishers.
 
+## Shared Wine runtime
+
+[Runtime v1](https://github.com/MacPeat/peat-runtimes/releases/tag/shared-runtime-x86_64-v1) supplies the host libraries for CrossOver r39 and Sikarugir r33. Both profiles use the same archive. It includes FFmpeg 7 and 9 for their distinct decoder interfaces. The Wine downloads, graphics packages and older profiles are unchanged.
+
 ## Wine 11.0 from CrossOver 26.3
 
-The [December 16 release](https://github.com/MacPeat/peat-runtimes/releases/tag/engine-wine-11.0-20261216T055418Z) contains [himbeles’ Wine build](https://github.com/himbeles/highball-engine-aoe4/releases/tag/aoe4-r8) from [CodeWeavers’ CrossOver 26.3.0 sources](https://www.codeweavers.com/crossover/source) and a patched build of [athei’s x87sidecar](https://github.com/athei/x87sidecar/tree/052944fc613e187f5e238bfa362b411787045d6b). Profiles r36 through r38 use the same archives. The [Wine patches](patches/README.md) and [helper patch](x87sidecar/patches/README.md) apply to the revisions in [inputs.json](inputs.json).
+The [December 16 release](https://github.com/MacPeat/peat-runtimes/releases/tag/engine-wine-11.0-20261216T055418Z) contains [himbeles’ Wine build](https://github.com/himbeles/highball-engine-aoe4/releases/tag/aoe4-r8) from [CodeWeavers’ CrossOver 26.3.0 sources](https://www.codeweavers.com/crossover/source) and a patched build of [athei’s x87sidecar](https://github.com/athei/x87sidecar/tree/052944fc613e187f5e238bfa362b411787045d6b). Profiles r36 through r39 use the same archives. The [Wine patches](patches/README.md) and [helper patch](x87sidecar/patches/README.md) apply to the revisions in [inputs.json](inputs.json).
 
 ### Testing the optional driver fix
 

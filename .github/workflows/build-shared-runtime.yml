@@ -1,0 +1,38 @@
+name: Build shared x86_64 Wine runtime
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check build prerequisites
+        run: |
+          set -eu
+          arch -x86_64 /usr/bin/true
+          for tool in cmake pkg-config jq xz python3; do command -v "$tool"; done
+      - name: Compile libraries and verify the assembled package
+        run: |
+          mkdir -p "$RUNNER_TEMP/runtime"
+          cd "$RUNNER_TEMP/runtime"
+          "$GITHUB_WORKSPACE/shared-runtime/build.sh"
+      - name: Save build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shared-runtime-logs
+          path: ${{ runner.temp }}/runtime/logs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shared-runtime-x86_64
+          path: ${{ runner.temp }}/runtime/dist
+          if-no-files-found: error
+          compression-level: 0

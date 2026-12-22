@@ -1,0 +1,13 @@
+ffmpeg9	https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz	1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+ffmpeg7	https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz	d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f
+freetype	https://downloads.sourceforge.net/project/freetype/freetype2/2.15.0/freetype-2.15.0.tar.xz	93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5
+gmp	https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz	a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
+gnutls	https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.14.tar.xz	7e2d258071f5db9620aa7ff34259331d004f7beafa3eb18560cfaf60acfbf02a
+libidn2	https://ftp.gnu.org/gnu/libidn/libidn2-2.3.8.tar.gz	f557911bf6171621e1f72ff35f5b1825bb35b52ed45325dcdee931e5d3c0787a
+libpng	https://downloads.sourceforge.net/project/libpng/libpng16/1.6.59/libpng-1.6.59.tar.xz	d80dd2a38a37f803cb9b6ac7b14bd6e74ddc3b654780a8380bdf93523fdb4389
+libtasn1	https://ftp.gnu.org/gnu/libtasn1/libtasn1-4.21.0.tar.gz	1d8a444a223cc5464240777346e125de51d8e6abf0b8bac742ac84609167dc87
+libunistring	https://ftp.gnu.org/gnu/libunistring/libunistring-1.5.tar.gz	5b0ecd46cbf225375f20ab4056197e66a7ac590e2684c069af407ae3383c9d81
+nasm	https://www.nasm.us/pub/nasm/releasebuilds/3.02/nasm-3.02.tar.xz	87336eba53b4acfe917424ab5d500d2b0054d9f5148d35c2273ccf2cfb712f0d
+nettle	https://ftp.gnu.org/gnu/nettle/nettle-4.0.tar.gz	3addbc00da01846b232fb3bc453538ea5468da43033f21bb345cb1e9073f5094
+sdl2	https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz	5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
+inotify	https://github.com/libinotify-kqueue/libinotify-kqueue/releases/download/20240724/libinotify-20240724.tar.gz	5cc3fb7af407b17b7daa871cc98bb882716c4b5c296fadfb66bfe86c37cc599c
