@@ -35,11 +35,12 @@ Run `python3 -B -m unittest discover -s shared-dxmt` for offline update tests.
 Download a successful build artifact and run `shasum -a 256 -c SHA256SUMS`
 before extracting it. Build the [offscreen probe](../tests/dxmt-metalview/texture.c)
 with each of `x86_64-w64-mingw32-gcc` and `i686-w64-mingw32-gcc`, linking
-`-ld3d11 -ldxgi -ldxguid`. Use a disposable prefix on each Peat Wine engine.
+`-ld3dcompiler -ld3d11 -ldxgi -ldxguid`. Use a disposable prefix on each Peat Wine engine.
 Set `WINEDLLPATH_PREPEND` to the extracted `renderers/dxmt/wine` directory.
-Run the probe as `texture.exe` and then as `steep.exe`. Expect a resolved pixel
-of `ffff00ff` in both cases. On devices without 8× MSAA, only the renamed
-probe should receive the sample-count fallback.
+Run the probe as `texture.exe` and then as `steep.exe`. The probe draws a
+magenta triangle over a black background using compiled vertex and pixel
+shaders. Expect a resolved pixel of `ffff00ff` in both cases. On devices
+without 8× MSAA, only the renamed probe should receive the sample-count fallback.
 
 After review, merge the stable recipe and test its build on the repository’s
 `main` branch. In [Publish tested DXMT](../.github/workflows/publish-dxmt.yml),
@@ -50,7 +51,7 @@ build and review the current commit first. Updating the Peat catalog is separate
 
 ## Local build
 
-Use a Mac with Xcode and its Metal toolchain, Rosetta on Apple silicon, CMake, Ninja,
+Use a Mac with Xcode and its Metal toolchain, Rosetta on Apple silicon, Ninja,
 MinGW-w64 and Meson 1.10.0. Run the recipe from a new work directory.
 
 ```sh
@@ -62,9 +63,16 @@ cd "$work"
 ```
 
 For a quick patch check run `"$builder" --check` in another empty directory. This only
-needs Git, curl, tar and shasum. Use absolute paths for `CACHE` to reuse verified
-downloads and `LLVM_PREFIX` to reuse an Intel LLVM build from this recipe. `JOBS`
-limits build parallelism. The logs for each architecture are under `logs/`.
+needs Git, curl, tar and shasum. Set `CACHE` to an absolute directory to reuse
+verified downloads. `JOBS` limits build parallelism. The logs for each
+architecture are under `logs/`.
+
+DXMT links the Intel Metal bridge against the [LLVM project's prebuilt
+15.0.7 libraries for Intel Macs](https://github.com/llvm/llvm-project/releases/tag/llvmorg-15.0.7).
+The recipe checks the archive's SHA-256 on every build, including cache hits,
+and extracts only the headers and static libraries. It checks the version and
+architecture before compiling DXMT. The matching LLVM source archive supplies
+the licence and redistributable source. No build step compiles LLVM.
 
 ## Changes from upstream
 
@@ -87,8 +95,8 @@ check launcher windows, shared textures and Steep before promoting a new version
 The renderer archive extracts from `renderers/dxmt` into `renderers/dxmt` in Peat.
 Each release includes a separate sources archive containing the original DXMT,
 DirectX headers, NVAPI and LLVM archives, the patches, build scripts and checksums
-for the inputs. The build downloads 3Shain’s Wine tools separately. See
-[sources.tsv](sources.tsv) for their URL and SHA-256 digest.
+for the inputs. The build downloads the prebuilt LLVM package and 3Shain’s
+Wine tools separately. Their URLs and SHA-256 digests are in [sources.tsv](sources.tsv).
 
 DXMT is copyright Feifan He for CodeWeavers and distributed under LGPL-2.1-or-later.
 See `licenses/` in the renderer archive for DXMT, DXVK, LLVM, MinGW and NVAPI notices.

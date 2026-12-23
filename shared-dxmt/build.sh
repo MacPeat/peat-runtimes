@@ -4,7 +4,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 cache=${CACHE:-"$PWD/downloads"}
-llvm=${LLVM_PREFIX:-"$PWD/llvm"}
+llvm=$PWD/llvm
 version=$(cat "$here/version")
 name=peat-dxmt-$version
 stage=$PWD/stage/renderers/dxmt
@@ -15,7 +15,7 @@ if (( $# > 1 )) || [[ -n ${1:-} && $1 != --check ]]; then
     echo "Usage: build.sh [--check]" >&2
     exit 2
 fi
-[[ $cache == /* && $llvm == /* && $version =~ ^[0-9]+[.][0-9]+([.][0-9]+)?-r[1-9][0-9]*(-dev-[0-9a-f]{12})?$ ]]
+[[ $cache == /* && $version =~ ^[0-9]+[.][0-9]+([.][0-9]+)?-r[1-9][0-9]*(-dev-[0-9a-f]{12})?$ ]]
 mkdir -p "$cache"
 mkdir src logs
 archives=()
@@ -24,7 +24,7 @@ while IFS=$'\t' read -r project url hash; do
         dxmt) dir=src/dxmt ;;
         nvapi) dir=src/dxmt/external/nvapi ;;
         directx) dir=src/dxmt/include/native/directx ;;
-        llvm|wine) [[ ${1:-} != --check ]] || continue; dir=src/$project ;;
+        llvm|llvm-darwin|wine) [[ ${1:-} != --check ]] || continue; dir=src/$project ;;
         *) echo "Unexpected DXMT input: $project" >&2; exit 1 ;;
     esac
     file="$project-${url##*/}"
@@ -37,6 +37,17 @@ while IFS=$'\t' read -r project url hash; do
         mv "$cache/$file.part" "$cache/$file"
     else
         echo "$hash  $cache/$file" | shasum -a 256 -c -
+    fi
+    # Link only the LLVM project's prebuilt Intel archives. Keep the matching
+    # LLVM source and licence for distribution, without building any of it.
+    if [[ $project == llvm-darwin ]]; then
+        root=clang+llvm-15.0.7-x86_64-apple-darwin21.0
+        mkdir "$llvm"
+        tar -xf "$cache/$file" -C "$llvm" --strip-components=1 \
+            "$root/include/llvm" "$root/include/llvm-c" "$root/lib/libLLVM*.a"
+        grep -qx '#define LLVM_VERSION_STRING "15.0.7"' "$llvm/include/llvm/Config/llvm-config.h"
+        lipo -verify_arch x86_64 "$llvm/lib/libLLVMPasses.a"
+        continue
     fi
     # Wine supplies build tools and import libraries. Never ship this Wine distribution.
     if [[ $project != wine ]]; then archives+=("$file"); fi
@@ -71,10 +82,6 @@ run_logged() {
     shift
     "$@" > "$log" 2>&1 || { tail -n 75 "$log" >&2; return 1; }
 }
-if [[ ! -f $llvm/lib/libLLVMPasses.a ]]; then
-    echo "Compiling LLVM for the x86_64 Metal bridge"
-    run_logged logs/llvm.log "$here/build-llvm.sh" "$llvm_archive" "$llvm"
-fi
 
 for bits in 64 32; do
     options=(-Denable_d3d12=false)
@@ -105,7 +112,7 @@ cp src/dxmt/external/nvapi/License.txt "$stage/licenses/NVAPI.txt"
 tar -xOf "$llvm_archive" llvm-project-15.0.7.src/llvm/LICENSE.TXT > "$stage/licenses/LLVM.txt"
 tar -cJf "dist/$name.tar.xz" --uid 0 --gid 0 --uname root --gname wheel -C stage renderers
 tar -cf "dist/$name-sources.tar" --uid 0 --gid 0 --uname root --gname wheel \
-    -C "$here" build.sh build-llvm.sh verify.sh README.md version sources.tsv patches \
+    -C "$here" build.sh verify.sh README.md version sources.tsv patches \
     -C "$cache" "${archives[@]}"
 cd dist
 shasum -a 256 "$name.tar.xz" "$name-sources.tar" | tee SHA256SUMS

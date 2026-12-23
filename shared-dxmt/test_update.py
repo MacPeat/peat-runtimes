@@ -59,6 +59,16 @@ class RefreshTests(unittest.TestCase):
     def test_main_build_is_marked_as_preview(self):
         self.assertEqual(update.refresh("main", self.root), "0.81-r2-dev-bbbbbbbbbbbb")
         self.assertIn(self.new, self.sources.read_text())
+        self.assertEqual(self.sources.read_text().splitlines()[3:], self.original.splitlines()[3:])
+
+    def test_missing_prebuilt_toolchain_fails_before_updating(self):
+        incomplete = "".join(line for line in self.original.splitlines(keepends=True)
+                             if not line.startswith("llvm-darwin\t"))
+        self.sources.write_text(incomplete)
+        with self.assertRaisesRegex(ValueError, "Unexpected source list"):
+            update.refresh("release", self.root)
+        self.gh.assert_not_called()
+        self.assertEqual(self.sources.read_text(), incomplete)
 
     def test_read_exact_sha_without_resolving_main_again(self):
         update.refresh(self.new, self.root)
