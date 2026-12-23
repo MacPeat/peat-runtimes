@@ -46,7 +46,7 @@ while IFS=$'\t' read -r project url hash; do
         tar -xf "$cache/$file" -C "$llvm" --strip-components=1 \
             "$root/include/llvm" "$root/include/llvm-c" "$root/lib/libLLVM*.a"
         grep -qx '#define LLVM_VERSION_STRING "15.0.7"' "$llvm/include/llvm/Config/llvm-config.h"
-        lipo -verify_arch x86_64 "$llvm/lib/libLLVMPasses.a"
+        lipo "$llvm/lib/libLLVMPasses.a" -verify_arch x86_64
         continue
     fi
     # Wine supplies build tools and import libraries. Never ship this Wine distribution.
