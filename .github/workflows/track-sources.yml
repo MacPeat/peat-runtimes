@@ -1,0 +1,26 @@
+name: Check engine and renderer sources
+
+on:
+  schedule:
+    - cron: '13 6 * * *'
+  workflow_dispatch:
+    inputs:
+      propose:
+        description: Open draft pull requests for new versions
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-sources
+  cancel-in-progress: false
+
+jobs:
+  updates:
+    if: github.repository == 'MacPeat/peat-runtimes' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/propose-updates.yml
+    with:
+      propose: ${{ github.event_name == 'schedule' || inputs.propose }}

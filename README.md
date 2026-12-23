@@ -14,7 +14,25 @@ Build inputs, patch series and workflows for the Wine runtimes and graphics comp
 | The packages offered by the app | [Peat Catalog and engine sources](https://github.com/MacPeat/Peat/tree/main/Packages/PeatCatalog#engine-sources) |
 | How a game runs | [Peat Compatibility](https://github.com/MacPeat/peat-compatibility) |
 
-After testing a build and publishing its sources, add its artifact URL and SHA-256 to a new catalog record. Keep older records available for installed profiles. The [notices](NOTICE.md) identify upstream projects and the builds that Peat downloads from other publishers.
+After testing a build, publish its binaries and sources together. Peat checks for new releases and proposes [catalog changes](https://github.com/MacPeat/Peat/tree/main/Packages/PeatCatalog) for review. The [notices](NOTICE.md) identify upstream projects and the builds that Peat downloads from other publishers.
+
+## Reviewing upstream changes
+
+[Check engine and renderer sources](.github/workflows/track-sources.yml) runs daily at 06:13 UTC. It opens one draft per new revision and reports the first patch conflict in each series. The [DXMT check](.github/workflows/track-dxmt.yml) follows the stable release and builds development previews separately.
+
+| Input | Update policy |
+| --- | --- |
+| CrossOver | Compare public CodeWeavers source archives. Verify the archive and check the Wine patches. |
+| Sikarugir | Inspect WS12 Wine 10 builds attached to the long-lived v1.0 release. Keep all component checksums in the patch scripts until the fixes are reviewed. |
+| Native preview | Follow WineHQ on the pinned major line and stable FEX, DXVK, VKD3D-Proton and MoltenVK releases. Check the DXIL and SPIRV-Cross revisions selected by their parent projects. |
+| Shared DXVK and D9VK | Follow the macOS 1.10.x and MoltenVK branches with D9VK’s own header revisions. Increment the shared Peat revision once. |
+| x87sidecar | Track the upstream master branch and check the Peat patch. |
+
+Use **Run workflow** with the proposal option off to preview changes. For an offline test, run `python3 -B -m unittest discover -s .github/updates`. For a live read-only scan, run `python3 -B .github/updates/check.py` with GitHub CLI authenticated. To reproduce one draft in a clean checkout, pass the component and revision from the scan as two arguments.
+
+Review the draft, resolve any conflicts, build the affected components and test them on their target engines. Closing a draft skips that revision. The checker leaves edited branches intact. Merging a pin change does not publish binaries. The [shared proposal workflow](.github/workflows/propose-updates.yml) uses the caller’s own repository token and has no approval or merge step.
+
+For Sikarugir, publish the matching focus and synchronization fixes together under `sikarugir-<version>-r<N>`, for example `sikarugir-10.0_8-r1`. Name the two archives `winemac-focus-10.0_8-r1.tar.xz` and `wine10-msync-10.0_8-r1.tar.xz`. The catalog checker verifies the exact upstream Wine archive against [the pin](components/sikarugir.json) in that tag.
 
 ## Shared Wine runtime
 

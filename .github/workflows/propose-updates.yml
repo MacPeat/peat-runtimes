@@ -1,0 +1,115 @@
+name: Propose reviewed component updates
+
+# Runs only the calling repository's checker from main. The token can only
+# propose changes to that repository. No cross-repository secret is needed.
+on:
+  workflow_call:
+    inputs:
+      propose:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    if: (github.repository == 'MacPeat/peat-runtimes' || github.repository == 'MacPeat/Peat') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      updates: ${{ steps.plan.outputs.updates }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s .github/updates
+      - name: Look for new upstream versions
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B .github/updates/check.py > "$RUNNER_TEMP/updates.json"
+          # Only pass component IDs and pinned revisions into the job matrix.
+          jq -e 'type == "array" and all(.[];
+            (keys == ["component","revision"]) and
+            (.component | test("^[a-z0-9-]{1,48}$")) and
+            (.revision | test("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}$")))' "$RUNNER_TEMP/updates.json"
+          echo "updates=$(jq -c . "$RUNNER_TEMP/updates.json")" >> "$GITHUB_OUTPUT"
+          if [[ -f "$RUNNER_TEMP/check-failed" ]]; then exit 1; fi
+
+  prepare:
+    needs: scan
+    if: ${{ !cancelled() && needs.scan.outputs.updates != '' && needs.scan.outputs.updates != '[]' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include: ${{ fromJSON(needs.scan.outputs.updates) }}
+    name: ${{ matrix.component }} ${{ matrix.revision }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      COMPONENT: ${{ matrix.component }}
+      REVISION: ${{ matrix.revision }}
+      BRANCH: updates/${{ matrix.component }}-${{ matrix.revision }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Preserve earlier decisions and branch edits
+        if: inputs.propose
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          url=$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" --state all --json url --jq '.[0].url // empty')
+          if [[ -n "$url" ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Already proposed in $url." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Prepare and check the proposed changes
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B .github/updates/check.py "$COMPONENT" "$REVISION" > "$RUNNER_TEMP/proposal.md"
+          cat "$RUNNER_TEMP/proposal.md" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$GITHUB_REPOSITORY" == MacPeat/Peat ]]; then
+            git add -- Packages/PeatCatalog/{catalog.json,packages,profiles}
+          else
+            git add -- inputs.json inputs-arm64.json shared-dxvk/{build.sh,sources.tsv} components/sikarugir.json
+          fi
+          git diff --cached --check
+          git diff --cached --stat
+          if git diff --cached --quiet; then echo "::error::No update produced"; exit 1; fi
+      - name: Open a draft for review
+        if: inputs.propose && steps.existing.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title=$(head -n 1 "$RUNNER_TEMP/proposal.md")
+          test -n "$title"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "$title"
+          # A previous attempt could have pushed a branch before PR creation failed.
+          # Reuse an identical tree only. Never force-push over a maintainer.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq .object.sha > "$RUNNER_TEMP/head" 2>/dev/null; then
+            tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$(cat "$RUNNER_TEMP/head")" --jq .tree.sha)
+            if [[ "$tree" != "$(git rev-parse 'HEAD^{tree}')" ]]; then
+              echo "::error::The existing branch has different changes. Review $BRANCH."
+              exit 1
+            fi
+          else
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "HEAD:refs/heads/$BRANCH"
+          fi
+          gh pr create --draft --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+            --title "$title" --body-file "$RUNNER_TEMP/proposal.md" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,6 @@
 name: build-moltenvk-arm64
 
-# MoltenVK for the arm64 engine line: v1.4.2 plus Highball's patches in moltenvk-arm64/moltenvk, with SPIRV-Cross (its
+# MoltenVK for the arm64 engine line: the pinned tag plus Highball's patches in moltenvk-arm64/moltenvk, with SPIRV-Cross (its
 # SPIR-V to Metal Shading Language translator) at MoltenVK's pinned revision plus moltenvk-arm64/spirv-cross, built for
 # arm64. The engine's winevulkan opens the result as libMoltenVK.dylib. fetchDependencies takes the patched
 # SPIRV-Cross through --spirv-cross-root and fetches and builds the other dependencies at MoltenVK's own pins.
@@ -61,7 +61,8 @@ jobs:
         run: |
           set -euo pipefail
           stamp=$(date -u +%Y%m%dT%H%M%SZ)
-          name="moltenvk-arm64-1.4.2-${stamp}-${{ github.event.inputs.ref_note || 'manual' }}"
+          tag=$(plutil -extract moltenvk.tag raw -o - inputs-arm64.json)
+          name="moltenvk-arm64-${tag#v}-${stamp}-${{ github.event.inputs.ref_note || 'manual' }}"
           # The dynamic dylib, explicitly: the package also carries static and xcframework copies.
           DYLIB=src/MoltenVK/Package/Release/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib
           test -f "$DYLIB"
@@ -98,4 +99,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$ARCHIVE" "$ARCHIVE.tar.gz" "$ARCHIVE.tar.gz.sha256" --title "$ARCHIVE" \
-            --notes "MoltenVK 1.4.2 for the arm64 engine line, with Highball's MoltenVK and SPIRV-Cross patches. See BUILD.txt inside."
+            --notes "MoltenVK $(plutil -extract moltenvk.tag raw -o - inputs-arm64.json) for the arm64 engine line, with Highball's MoltenVK and SPIRV-Cross patches. See BUILD.txt inside."
