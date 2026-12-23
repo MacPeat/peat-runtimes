@@ -60,7 +60,8 @@
       "gstreamer-1.0-codecs",
       "gstreamer-1.0-codecs-restricted",
       "gstreamer-1.0-effects",
-      "gstreamer-1.0-libav", "gstreamer-1.0-system"
+      "gstreamer-1.0-libav",
+      "gstreamer-1.0-system"
     ],
     "note": "Expanded flat with pkgutil and unpacked component by component (gstreamer/unpkg.py), never installed. The runtime components above are merged into frameworks/GStreamer.framework, then gstreamer/prune.py keeps the plugins winegstreamer can use for games and the libraries they link, thinned to arm64 (45 MB). Wine is built against a copy with the core and GLib headers from the devel package. 1.28.8 had no macOS packages on 2026-10-11. Both checksums match the ones published beside the packages."
   },
@@ -70,10 +71,11 @@
     "note": "Native arm64 Unix side. The loader in the tarball is Wine's own and is replaced at install by Highball's signed one (the app's Contents/Helpers/WineLoader.app), which carries Apple's cross-architecture entitlement; without that entitlement nothing here starts on macOS 26.5 or later."
   },
   "vkd3d-proton": {
-    "name": "vkd3d-proton 3.0.1 (Direct3D 12 on Vulkan), LGPL-2.1",
+    "name": "VKD3D-Proton 3.2 (Direct3D 12 on Vulkan), LGPL-2.1",
     "repo": "https://github.com/HansKristian-Work/vkd3d-proton.git",
-    "commit": "3b10bd7a7ec6a7347e616cf8bea59333afec2255",
-    "note": "Tag v3.0.1, the base of every MSFS 2024 run on the arm64 engine (2026-10-11 and 12). Highball's changes are renderers-arm64/vkd3d-proton, built by build-renderers-arm64.yml."
+    "commit": "16ff748bd71a8662ac993fdf66f79370357608c4",
+    "note": "Source tag v3.2. Check the Peat patches in renderers-arm64/vkd3d-proton before publishing.",
+    "tag": "v3.2"
   },
   "dxvk": {
     "name": "DXVK master of 2026-10-09 (DXGI, Direct3D 11 and 10 on Vulkan), zlib",
