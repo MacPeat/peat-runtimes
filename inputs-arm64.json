@@ -1,10 +1,10 @@
 {
   "wine": {
-    "name": "Wine 11.18 (WineHQ development release)",
-    "url": "https://dl.winehq.org/wine/source/11.x/wine-11.18.tar.xz",
-    "size": 46763696,
-    "sha256": "c6282f6d4daecf11f3ab9f9a2b6c598f67be7e28c363ba2cae8a3c44b611e7a4",
-    "subdir": "wine-11.18",
+    "name": "Wine 11.23 (WineHQ development release)",
+    "url": "https://dl.winehq.org/wine/source/11.x/wine-11.23.tar.xz",
+    "size": 47026792,
+    "sha256": "b3eeee8837383b3eefb65e5b95851a2568d1dc54702cb100207dd0082b1a227f",
+    "subdir": "wine-11.23",
     "note": "Upstream, not CrossOver: the CrossOver 26.3 tree is Wine 11.0 and fails to load kernel32 when built for arm64 (c0000045); the ARM64 fixes it lacks landed upstream during 2026. Switches to CrossOver 27's sources when CodeWeavers publishes them (its DXMT driver table is the one piece this build cannot have until then)."
   },
   "llvm-mingw": {
@@ -60,7 +60,8 @@
       "gstreamer-1.0-codecs",
       "gstreamer-1.0-codecs-restricted",
       "gstreamer-1.0-effects",
-      "gstreamer-1.0-libav", "gstreamer-1.0-system"
+      "gstreamer-1.0-libav",
+      "gstreamer-1.0-system"
     ],
     "note": "Expanded flat with pkgutil and unpacked component by component (gstreamer/unpkg.py), never installed. The runtime components above are merged into frameworks/GStreamer.framework, then gstreamer/prune.py keeps the plugins winegstreamer can use for games and the libraries they link, thinned to arm64 (45 MB). Wine is built against a copy with the core and GLib headers from the devel package. 1.28.8 had no macOS packages on 2026-10-11. Both checksums match the ones published beside the packages."
   },
