@@ -29,10 +29,10 @@
     "note": "Installed under Wine's default emulator names, xtajit64.dll and xtajit.dll, with the Darwin build of FEX's Unix helper (fex/fexunixlib_darwin.cpp) beside ntdll.so. Hangover's own helper is Linux-only and its absence makes FEX issue raw Linux syscalls, which macOS answers with SIGKILL."
   },
   "fex-source": {
-    "name": "FEX 2610 source (MIT), built with fex/patches/ by build-arm64 (fex_build: source, the default)",
+    "name": "FEX 2612.1 (MIT), built with fex/patches/ by build-arm64 (fex_build: source, the default)",
     "url": "https://github.com/FEX-Emu/FEX.git",
-    "tag": "FEX-2610",
-    "commit": "14c92681f4d62cf84d901460e0358de09c8847a7",
+    "tag": "FEX-2612.1",
+    "commit": "89de358992ff7d14a789010f320d067866d9697d",
     "submodules": [
       "External/fmt",
       "External/range-v3",
@@ -60,7 +60,8 @@
       "gstreamer-1.0-codecs",
       "gstreamer-1.0-codecs-restricted",
       "gstreamer-1.0-effects",
-      "gstreamer-1.0-libav", "gstreamer-1.0-system"
+      "gstreamer-1.0-libav",
+      "gstreamer-1.0-system"
     ],
     "note": "Expanded flat with pkgutil and unpacked component by component (gstreamer/unpkg.py), never installed. The runtime components above are merged into frameworks/GStreamer.framework, then gstreamer/prune.py keeps the plugins winegstreamer can use for games and the libraries they link, thinned to arm64 (45 MB). Wine is built against a copy with the core and GLib headers from the devel package. 1.28.8 had no macOS packages on 2026-10-11. Both checksums match the ones published beside the packages."
   },
