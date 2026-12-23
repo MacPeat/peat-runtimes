@@ -28,10 +28,13 @@ permissions:
 jobs:
   build:
     # The Metal bridge and 3Shain's Wine build tools are Intel binaries.
-    runs-on: macos-26-intel
+    # Xcode 16 includes the Metal compiler. This also avoids a component
+    # installation on the ephemeral runner.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     env:
       JOBS: '4'
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     steps:
       - uses: actions/checkout@v6
         with:
@@ -63,14 +66,24 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/check" && cd "$RUNNER_TEMP/check"
           "$GITHUB_WORKSPACE/shared-dxmt/build.sh" --check
-      - name: Prepare Metal and MinGW
+      - name: Check Xcode and Metal
+        timeout-minutes: 3
         run: |
           set -euo pipefail
-          if ! xcrun -sdk macosx metal --version; then
-            xcodebuild -downloadComponent MetalToolchain
-          fi
+          xcodebuild -version
           xcrun -sdk macosx metal --version
-          brew install mingw-w64 ninja
+          xcrun -sdk macosx --find metallib
+      - name: Install MinGW and Ninja bottles
+        timeout-minutes: 15
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          brew install --force-bottle mingw-w64 ninja
+          i686-w64-mingw32-gcc --version
+          x86_64-w64-mingw32-gcc --version
+      - name: Install Meson
+        timeout-minutes: 5
+        run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install meson==1.10.0
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
@@ -79,7 +92,7 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/llvm-intel
-          key: dxmt-llvm15-macos26-${{ runner.arch }}-${{ steps.source.outputs.llvm }}-${{ hashFiles('shared-dxmt/build-llvm.sh') }}
+          key: dxmt-llvm15-xcode16.4-${{ runner.arch }}-${{ steps.source.outputs.llvm }}-${{ hashFiles('shared-dxmt/build-llvm.sh') }}
       - name: Build and verify Wine overlays
         run: |
           set -euo pipefail
