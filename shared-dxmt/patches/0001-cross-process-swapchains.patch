@@ -1,0 +1,50 @@
+From 0f08237bc94eb715b7ebf4aa2b461e3487601876 Mon Sep 17 00:00:00 2001
+From: Gauthier Piarrette <gauthierpiarrette@gmail.com>
+Date: Fri, 4 Sep 2026 10:30:35 -0700
+Subject: [PATCH] swapchain: cross-process opt-in behind
+ DXMT_ALLOW_CROSS_PROCESS_SWAPCHAIN; no NULL deref for a foreign HWND
+
+A window created by another process has no Cocoa view in this one, so
+CreateMetalViewFromHWND returned NULL win_data and the caller would
+dereference it; the process-id check in CreateSwapChain existed to avoid
+that. Keep the check by default, allow opting in on a driver that can
+hand out a surface for a foreign window, and make the unix side report
+a missing view instead of crashing.
+
+diff --git a/src/d3d11/d3d11_swapchain.cpp b/src/d3d11/d3d11_swapchain.cpp
+index d182587..af30a4b 100644
+--- a/src/d3d11/d3d11_swapchain.cpp
++++ b/src/d3d11/d3d11_swapchain.cpp
+@@ -1105,8 +1105,13 @@ CreateSwapChain(
+
+   DWORD window_process_id;
+   GetWindowThreadProcessId(hWnd, &window_process_id);
+-  if (GetProcessId(GetCurrentProcess()) != window_process_id) {
+-    ERR("CreateSwapChain: cross-process swapchain not supported yet");
++  if (GetProcessId(GetCurrentProcess()) != window_process_id &&
++      env::getEnvVar("DXMT_ALLOW_CROSS_PROCESS_SWAPCHAIN") != "1") {
++    // The window's Cocoa view lives in the process that created the window; presenting into
++    // it from here needs a driver that hands out a surface for a foreign HWND. Opt in only
++    // on such a driver (Highball's winemac.drv overlay window), otherwise fail early and
++    // clearly rather than dereference a missing view below.
++    ERR("CreateSwapChain: cross-process swapchain not supported yet (set DXMT_ALLOW_CROSS_PROCESS_SWAPCHAIN=1 on a driver that supports it)");
+     return E_FAIL;
+   }
+
+diff --git a/src/winemetal/unix/winemetal_unix.c b/src/winemetal/unix/winemetal_unix.c
+index 3327b29..350dd5a 100644
+--- a/src/winemetal/unix/winemetal_unix.c
++++ b/src/winemetal/unix/winemetal_unix.c
+@@ -1706,6 +1706,12 @@ _CreateMetalViewFromHWND(void *obj) {
+   if (pfn_get_win_data && pfn_release_win_data && pfn_macdrv_view_create_metal_view &&
+       pfn_macdrv_view_get_metal_layer) {
+     struct macdrv_win_data *win_data = pfn_get_win_data((HWND)params->hwnd);
++    if (!win_data || !win_data->client_cocoa_view) {
++      /* A window this process did not create (or one the driver refused): no view to attach a
++         layer to. Report it instead of dereferencing NULL; the caller fails the swapchain. */
++      if (win_data) pfn_release_win_data(win_data);
++      return STATUS_SUCCESS;
++    }
+     macdrv_metal_view view =
+         pfn_macdrv_view_create_metal_view(win_data->client_cocoa_view, (macdrv_metal_device)params->device);
+     params->ret_view = (obj_handle_t)view;

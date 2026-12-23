@@ -6,6 +6,10 @@ Peat Runtimes is a fork of [Highball Engine](https://github.com/gauthierpiarrett
 
 [Peat’s runtime build](shared-runtime/) compiles [pinned sources](shared-runtime/sources.tsv) for FreeType, libpng, SDL 2, libinotify-kqueue, GnuTLS, GMP, Nettle, libtasn1, libidn2, libunistring and two versions of FFmpeg. The [official GStreamer SDK](https://gstreamer.freedesktop.org/) supplies the playback plugins and their supporting libraries. See the [runtime release](https://github.com/MacPeat/peat-runtimes/releases/tag/shared-runtime-x86_64-v1) for the source archives. License texts are under `frameworks/licenses` and `frameworks/GStreamer.framework/Versions/1.0/share/licenses`.
 
+## Shared DXMT
+
+The [Peat recipe](shared-dxmt/) builds [DXMT](https://github.com/3Shain/dxmt) by Feifan He for CodeWeavers, distributed under LGPL-2.1-or-later. The [patches](shared-dxmt/patches/) preserve Gauthier Piarrette’s cross-process swapchain and shared-texture fixes and Sean Shmulevich’s Steep profile from [Highball’s branch](https://github.com/gauthierpiarrette/dxmt/tree/highball-20261018). The renderer archive carries the upstream notices. The separate source archive includes the pinned source inputs and patches. Earlier Highball builds retain their original provenance.
+
 ## Shared DXVK and D9VK
 
 The [Peat build](shared-dxvk/) combines [Gcenx’s macOS DXVK](https://github.com/Gcenx/DXVK-macOS/tree/90e6b0b7bc329f1e0f532610b8ef5bdcc1711939) and [Sikarugir’s D9VK](https://github.com/Sikarugir-App/d9vk/tree/f229921c1b7f14edeadeccff04a9e65d0a016148), derived from [DXVK](https://github.com/doitsujin/dxvk) by Philip Rebohle, Joshua Ashton and contributors. The [release](https://github.com/MacPeat/peat-runtimes/releases/tag/dxvk-1.10.3-async-r1) includes the zlib notices, Peat’s Wine DXGI and MinGW changes, the Khronos and OpenVR header licences, checksums and a separate source archive.

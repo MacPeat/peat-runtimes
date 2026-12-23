@@ -1,0 +1,60 @@
+name: Publish tested DXMT
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Build shared DXMT run on main
+        type: string
+        required: true
+      confirm_tag:
+        description: Type the full release tag to approve publication (for example dxmt-0.81-r1)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dxmt-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'MacPeat/peat-runtimes' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify the build and publish those exact files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          APPROVED_TAG: ${{ inputs.confirm_tag }}
+        run: |
+          set -euo pipefail
+          version=$(cat shared-dxmt/version)
+          [[ $RUN_ID =~ ^[0-9]+$ && $version =~ ^[0-9]+[.][0-9]+([.][0-9]+)?-r[1-9][0-9]*$ ]]
+          [[ $APPROVED_TAG == "dxmt-$version" ]]
+          repo=$GITHUB_REPOSITORY
+          gh api "repos/$repo/actions/runs/$RUN_ID" | jq -e --arg repo "$repo" --arg sha "$GITHUB_SHA" '
+            .path == ".github/workflows/build-dxmt.yml" and .head_repository.full_name == $repo and
+            .head_branch == "main" and .head_sha == $sha and .conclusion == "success" and
+            (.event == "push" or .event == "workflow_dispatch")'
+          upstream="v${version%-r*}"
+          commit=$(gh api "repos/3Shain/dxmt/commits/$upstream" --jq .sha)
+          [[ $commit =~ ^[a-f0-9]{40}$ ]]
+          grep -Fq "/3Shain/dxmt/tar.gz/$commit" shared-dxmt/sources.tsv
+          name="peat-dxmt-$version"
+          out="$RUNNER_TEMP/approved"
+          gh run download "$RUN_ID" --repo "$repo" --name "$name" --dir "$out"
+          cd "$out"
+          sha256sum "$name.tar.xz" "$name-sources.tar" | cmp - SHA256SUMS
+          gh release create "$APPROVED_TAG" "$name.tar.xz" "$name-sources.tar" SHA256SUMS \
+            --repo "$repo" --target "$GITHUB_SHA" --latest=false \
+            --title "DXMT ${version%-r*} (Peat ${version##*-})" \
+            --notes "Shared Direct3D 10 and 11 renderer for CrossOver and Sikarugir. Built from https://github.com/3Shain/dxmt/commit/$commit with Peat's three patches. Sources, notices and checksums are included. Tested build: $GITHUB_SERVER_URL/$repo/actions/runs/$RUN_ID."

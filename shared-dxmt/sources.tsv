@@ -1,0 +1,5 @@
+dxmt	https://codeload.github.com/3Shain/dxmt/tar.gz/ca4f7fb1865e8b5bf4e09026ed1763898b2e6709	aaf410518546b9aad31655c62b80a341988d6d9a57ce3f6d5d9644a7e798b17e
+nvapi	https://codeload.github.com/NVIDIA/nvapi/tar.gz/d08488fcc82eef313b0464db37d2955709691e94	436936c965f711f743c8606cb7c2621736cecf41e0fd6557555b2f1903b0350f
+directx	https://codeload.github.com/misyltoad/mingw-directx-headers/tar.gz/9df86f2341616ef1888ae59919feaa6d4fad693d	9c1b8bbfd2d6c758fac4d93c2808a46bc1eee429fe656b4f21b29e02615aa8aa
+llvm	https://github.com/llvm/llvm-project/releases/download/llvmorg-15.0.7/llvm-project-15.0.7.src.tar.xz	8b5fcb24b4128cf04df1b0b9410ce8b1a729cb3c544e6da885d234280dedeac6
+wine	https://github.com/3Shain/wine/releases/download/v8.16-3shain/wine.tar.gz	289c7f19e270a3d3d0a6fdb07691b176c70a0795f6811e5255cba82425de4f10

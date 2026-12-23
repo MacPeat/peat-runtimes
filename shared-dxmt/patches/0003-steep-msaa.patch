@@ -1,0 +1,73 @@
+From 331c5528130ac11ea72897c234235d603a9c2f44 Mon Sep 17 00:00:00 2001
+From: Sean-Shmulevich <33522108+Sean-Shmulevich@users.noreply.github.com>
+Date: Sun, 18 Oct 2026 00:49:35 +0200
+Subject: [PATCH] d3d11: opt-in d3d11.clampUnsupportedSampleCount, enabled for
+ Steep
+
+Steep creates an 8x MSAA 2D texture right after device creation without
+checking CheckMultisampleQualityLevels, then dereferences the result even
+when creation fails. On Macs whose Metal device supports only 1, 2 and 4
+samples, DXMT returned E_INVALIDARG and the game's main thread faulted on
+the null texture, leaving the process alive without a window.
+
+With the option on, an unsupported sample count falls back to the highest
+supported lower count, with a warning in the log. Off by default; a
+built-in profile enables it for steep.exe only. Render-target attachments
+already take their sample count from the Metal texture, so pipelines
+follow the fallback.
+
+Found and tested by Sean Shmulevich on an M2 Pro (highball-db#465):
+'sample count 8 is not supported, using 4', and Steep reaches gameplay
+with correct rendering.
+
+diff --git a/src/d3d11/d3d11_resource_helper.cpp b/src/d3d11/d3d11_resource_helper.cpp
+index 6624ed6..2a4a998 100644
+--- a/src/d3d11/d3d11_resource_helper.cpp
++++ b/src/d3d11/d3d11_resource_helper.cpp
+@@ -1,3 +1,4 @@
++#include "config/config.hpp"
+ #include "d3d11_device.hpp"
+ #include "d3d11_private.h"
+ #include "dxmt_format.hpp"
+@@ -433,9 +434,23 @@ CreateMTLTextureDescriptorInternal(
+     } else {
+       if (SampleCount > 1) {
+         if (!pDevice->GetMTLDevice().supportsTextureSampleCount(SampleCount)) {
+-          ERR("CreateMTLTextureDescriptorInternal: sample count ", SampleCount,
+-              " is not supported.");
+-          return E_INVALIDARG;
++          // Some games create a fixed multisample target without checking
++          // CheckMultisampleQualityLevels and dereference the result even when
++          // creation fails. Opt-in: fall back to the highest supported count.
++          UINT fallback = 0;
++          if (Config::getInstance().getOption<bool>("d3d11.clampUnsupportedSampleCount", false)) {
++            for (UINT count = SampleCount - 1; count > 1 && !fallback; count--)
++              if (pDevice->GetMTLDevice().supportsTextureSampleCount(count))
++                fallback = count;
++          }
++          if (!fallback) {
++            ERR("CreateMTLTextureDescriptorInternal: sample count ", SampleCount,
++                " is not supported.");
++            return E_INVALIDARG;
++          }
++          WARN("CreateMTLTextureDescriptorInternal: sample count ", SampleCount,
++               " is not supported, using ", fallback);
++          SampleCount = fallback;
+         }
+         if (ArraySize > 1) {
+           pDescOut->type = WMTTextureType2DMultisampleArray;
+diff --git a/src/util/config/config.cpp b/src/util/config/config.cpp
+index 36cc140..eec2f27 100644
+--- a/src/util/config/config.cpp
++++ b/src/util/config/config.cpp
+@@ -64,6 +64,10 @@ namespace dxmt {
+     { R"(\\helldivers2\.exe$)", {{
+       { "d3d11.maxFeatureLevel",   "12_1" },
+     }} },
++    /** Steep: creates an 8x MSAA target without checking support */
++    { R"(\\steep\.exe$)", {{
++      { "d3d11.clampUnsupportedSampleCount",   "True" },
++    }} },
+   }};
+
+   const Config* findProfile(const ProfileList& profiles, const std::string& appName) {

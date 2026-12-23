@@ -1,0 +1,76 @@
+name: Check DXMT upstream
+
+on:
+  schedule:
+    - cron: '37 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dxmt-upstream
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: github.repository == 'MacPeat/peat-runtimes' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: check
+        name: Find a new development commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=$(gh api repos/3Shain/dxmt/commits/main --jq .sha)
+          [[ $sha =~ ^[0-9a-f]{40}$ ]]
+          name="peat-dxmt-$(cat shared-dxmt/version)-dev-${sha:0:12}"
+          echo "[Upstream main](https://github.com/3Shain/dxmt/commit/$sha) is at $sha." >> "$GITHUB_STEP_SUMMARY"
+          if grep -Fq "/3Shain/dxmt/tar.gz/$sha" shared-dxmt/sources.tsv; then exit 0; fi
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name" \
+            --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main" and .workflow_run.head_repository_id == .workflow_run.repository_id)] | length')
+          if [[ $existing == 0 ]]; then
+            echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          else
+            echo "A current preview is already available in Actions." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  preview-build:
+    needs: preview
+    if: needs.preview.outputs.sha != ''
+    uses: ./.github/workflows/build-dxmt.yml
+    with:
+      preview: ${{ needs.preview.outputs.sha }}
+
+  release:
+    if: github.repository == 'MacPeat/peat-runtimes' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      recipe: ${{ steps.propose.outputs.recipe }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: propose
+        name: Propose new stable source pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash shared-dxmt/propose.sh
+
+  # Run directly so a PR created with GITHUB_TOKEN also gets a test artifact.
+  release-build:
+    needs: release
+    if: needs.release.outputs.recipe != ''
+    uses: ./.github/workflows/build-dxmt.yml
+    with:
+      recipe: ${{ needs.release.outputs.recipe }}

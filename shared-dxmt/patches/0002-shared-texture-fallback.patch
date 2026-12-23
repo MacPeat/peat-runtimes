@@ -1,0 +1,110 @@
+From 5c50790b488334dc4ba300c2500ba4680315fa1c Mon Sep 17 00:00:00 2001
+From: Gauthier Piarrette <gauthierpiarrette@gmail.com>
+Date: Mon, 28 Sep 2026 10:54:19 +0200
+Subject: [PATCH] dxgi, d3d11: open the D3DKMT adapter by display name when the
+ LUID lookup fails, and never let a missing D3DKMT device fail a shared
+ texture
+
+Wine assigns its GPUs LUIDs of its own, and Wine 10.0's Mac driver does not derive them
+from the IOKit registry ID this adapter's LUID is built from, so D3DKMTOpenAdapterFromLuid
+fails there, no D3DKMT device is ever created, and every shared resource died at creation
+with E_FAIL. Unreal games that create a shared render target at start (ContractVille, Gold
+Mining Simulator 2) were fatal on that Wine and fine on Wine 11. Two changes: fall back to
+D3DKMTOpenAdapterFromGdiDisplayName on the primary display, which is the same GPU on any
+single-GPU Mac, and when there is still no D3DKMT device, create the texture as a private
+one with one error line instead of failing, since the caller's own rendering does not need
+the handle and the sharing calls on it fail on their own.
+
+diff --git a/src/d3d11/d3d11_texture_device.cpp b/src/d3d11/d3d11_texture_device.cpp
+index 1faf496..e94bffe 100644
+--- a/src/d3d11/d3d11_texture_device.cpp
++++ b/src/d3d11/d3d11_texture_device.cpp
+@@ -392,11 +392,15 @@ HRESULT CreateDeviceTextureInternal(MTLD3D11Device *pDevice,
+
+   auto shared_flag =
+       D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX;
+-  if (finalDesc.MiscFlags & shared_flag) {
+-    if (!(pDevice->GetLocalD3DKMT() & 0xc0000000)) {
+-      ERR("DeviceTexture: Invalid device handle");
+-      return E_FAIL;
+-    }
++  bool can_share = !!(pDevice->GetLocalD3DKMT() & 0xc0000000);
++  if ((finalDesc.MiscFlags & shared_flag) && !can_share) {
++    // No D3DKMT device to register the allocation with, so the handle could never be
++    // shared. A private texture still serves the caller's own rendering, which is what most
++    // games wanting a shared render target do with it, and the alternative was a fatal error
++    // at start. The sharing calls on this texture then fail on their own.
++    ERR_ONCE("DeviceTexture: no D3DKMT device, creating a shared texture as a private one");
++  }
++  if ((finalDesc.MiscFlags & shared_flag) && can_share) {
+     // use a dedicated path for now, because there are other works for private storage mode
+
+     Flags<TextureAllocationFlag> flags;
+diff --git a/src/dxgi/dxgi_adapter.cpp b/src/dxgi/dxgi_adapter.cpp
+index abccc65..8a5051d 100644
+--- a/src/dxgi/dxgi_adapter.cpp
++++ b/src/dxgi/dxgi_adapter.cpp
+@@ -29,9 +29,21 @@ public:
+       : device_(device), factory_(factory), options_(config) {
+     D3DKMT_OPENADAPTERFROMLUID open = {};
+     open.AdapterLuid = GetAdapterLuid(device_);
+-    if (D3DKMTOpenAdapterFromLuid(&open))
+-      WARN("Failed to open D3DKMT adapter");
+-    else
++    if (D3DKMTOpenAdapterFromLuid(&open)) {
++      // Wine assigns its GPUs LUIDs of its own, and not every build derives them from the
++      // IOKit registry ID this LUID is made of (Wine 10.0's Mac driver does not, Wine 11's
++      // does). Without an adapter there is no D3DKMT device, and every shared resource fails
++      // at creation, which kills an Unreal game at start. The primary display's adapter is
++      // the same GPU on a single-GPU Mac, so open it by display name instead.
++      D3DKMT_OPENADAPTERFROMGDIDISPLAYNAME by_name = {};
++      wcscpy(by_name.DeviceName, L"\\\\.\\DISPLAY1");
++      if (D3DKMTOpenAdapterFromGdiDisplayName(&by_name))
++        WARN("Failed to open D3DKMT adapter by LUID and by display name");
++      else {
++        WARN("D3DKMT adapter opened by display name, the LUID lookup failed");
++        local_kmt_ = by_name.hAdapter;
++      }
++    } else
+       local_kmt_ = open.hAdapter;
+   };
+
+diff --git a/src/util/util_d3dkmt.h b/src/util/util_d3dkmt.h
+index 31782ea..282841b 100644
+--- a/src/util/util_d3dkmt.h
++++ b/src/util/util_d3dkmt.h
+@@ -105,6 +105,14 @@ typedef struct _D3DKMT_OPENADAPTERFROMLUID
+   D3DKMT_HANDLE hAdapter;
+ } D3DKMT_OPENADAPTERFROMLUID;
+
++typedef struct _D3DKMT_OPENADAPTERFROMGDIDISPLAYNAME
++{
++  WCHAR DeviceName[32];
++  D3DKMT_HANDLE hAdapter;
++  LUID AdapterLuid;
++  UINT VidPnSourceId;
++} D3DKMT_OPENADAPTERFROMGDIDISPLAYNAME;
++
+ typedef enum _D3DKMT_ESCAPETYPE
+ {
+   D3DKMT_ESCAPE_UPDATE_RESOURCE_WINE = 0x80000000,
+@@ -523,6 +531,7 @@ extern "C"
+   DECLSPEC_IMPORT NTSTATUS WINAPI D3DKMTDestroyDevice(const D3DKMT_DESTROYDEVICE *desc);
+   DECLSPEC_IMPORT NTSTATUS WINAPI D3DKMTDestroySynchronizationObject(const D3DKMT_DESTROYSYNCHRONIZATIONOBJECT *desc);
+   DECLSPEC_IMPORT NTSTATUS WINAPI D3DKMTOpenAdapterFromLuid(D3DKMT_OPENADAPTERFROMLUID *desc);
++  DECLSPEC_IMPORT NTSTATUS WINAPI D3DKMTOpenAdapterFromGdiDisplayName(D3DKMT_OPENADAPTERFROMGDIDISPLAYNAME *desc);
+   DECLSPEC_IMPORT NTSTATUS WINAPI D3DKMTOpenResource2(D3DKMT_OPENRESOURCE *desc);
+   DECLSPEC_IMPORT NTSTATUS WINAPI D3DKMTOpenResourceFromNtHandle(D3DKMT_OPENRESOURCEFROMNTHANDLE *desc);
+   DECLSPEC_IMPORT NTSTATUS WINAPI D3DKMTEscape(const D3DKMT_ESCAPE *desc);
+@@ -577,6 +586,11 @@ extern "C"
+     return -1;
+   }
+
++  inline NTSTATUS D3DKMTOpenAdapterFromGdiDisplayName(D3DKMT_OPENADAPTERFROMGDIDISPLAYNAME *desc) {
++    dxmt::Logger::warn("D3DKMTOpenAdapterFromGdiDisplayName not implemented.");
++    return -1;
++  }
++
+   inline NTSTATUS D3DKMTOpenResource2(D3DKMT_OPENRESOURCE *desc) {
+     dxmt::Logger::warn("D3DKMTOpenResource2 not implemented.");
+     return -1;

@@ -6,6 +6,7 @@ Build inputs, patch series and workflows for the Wine runtimes and graphics comp
 | --- | --- |
 | Wine for Intel under Rosetta | [Source pins](inputs.json) and [patches](patches/) |
 | Shared x86_64 libraries for CrossOver and Sikarugir | [Build instructions and source pins](shared-runtime/) · [Build workflow](.github/workflows/build-shared-runtime.yml) |
+| Shared DXMT for CrossOver and Sikarugir | [Source pins, patches and testing](shared-dxmt/) · [Upstream checks](.github/workflows/track-dxmt.yml) · [Build workflow](.github/workflows/build-dxmt.yml) |
 | Shared DXVK and D9VK for CrossOver and Sikarugir | [Build instructions and source pins](shared-dxvk/) · [Build workflow](.github/workflows/build-shared-dxvk.yml) |
 | Native Apple silicon Wine and FEX | [Source pins](inputs-arm64.json), [Wine patches](patches-arm64/) and [FEX](fex/) |
 | Wine 10 fixes, x86_64 MoltenVK and optional libraries | [Component build scripts, source and patches](components/) |
@@ -18,6 +19,8 @@ After testing a build and publishing its sources, add its artifact URL and SHA-2
 ## Shared Wine runtime
 
 [Runtime v1](https://github.com/MacPeat/peat-runtimes/releases/tag/shared-runtime-x86_64-v1) supplies the host libraries for CrossOver r39 and Sikarugir r33. Both profiles use the same archive. It includes FFmpeg 7 and 9 for their distinct decoder interfaces.
+
+The [DXMT recipe](shared-dxmt/) builds 32-bit and 64-bit Direct3D 10 and 11 support from [3Shain/dxmt](https://github.com/3Shain/dxmt). The daily check prepares stable updates for review and builds development previews separately. [Publishing a tested build](.github/workflows/publish-dxmt.yml) requires explicit confirmation. Renderer selection stays in Peat’s catalog.
 
 The [standalone DXVK release](https://github.com/MacPeat/peat-runtimes/releases/tag/dxvk-1.10.3-async-r1) provides 32-bit and 64-bit D3D9, D3D10Core and D3D11 overlays for both engines. Peat [builds the DLLs from source](shared-dxvk/) and uses each engine’s existing MoltenVK and DXGI. [MetalVulkan](https://github.com/metalsharp/MetalVulkan) remains a separate option.
 
