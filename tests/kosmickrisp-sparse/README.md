@@ -18,7 +18,9 @@ cc -O2 sparse_layers.c -o sparse_layers -lvulkan
   Formats: BC1 (RGB, RGBA, sRGB), BC3, BC4, BC5, BC6H, BC7 (and sRGB), RGBA8, R8, RGBA16F.
 - `sparse_sample [size [sampler LOD bias]]` samples in a compute shader (`textureLod`, `texelFetch`, level
   count) through views that start at mips 0 to 6, fully bound and in streaming order, for RGBA8, BC1, BC1 sRGB
-  and BC4.
+  and BC4. Try `./sparse_sample 4 -0.5` and repeat with `-0.75` and `-0.25` to check both sides of the
+  boundary. [Vulkan nearest mip selection](https://docs.vulkan.org/spec/latest/chapters/textures.html#textures-image-level-selection)
+  permits either adjacent level at an exact tie. Fetches always require the requested level.
 - `sparse_layers [width [height [layers [layer]]]]` (default 4 4 4 2) binds the mip tail of every layer of a sparse
   2D array, uploads different data to every level of every layer, unbinds one layer's tail, and checks that every
   other layer still reads back. Then it binds that tail again and refills it. Formats: BC1, BC4, BC5, BC7, ETC2,

@@ -33,6 +33,12 @@ static void colour(const struct fmt *f, uint32_t l, float rgba[4], unsigned char
         if (f->kind == 3) for (int i = 0; i < 3; i++) rgba[i] = s2l(rgba[i]);
     } else { block[0] = block[1] = 20 * l + 15; rgba[0] = block[0] / 255.0f; rgba[1] = rgba[2] = 0; rgba[3] = 1; }
 }
+static int matches(const float *got, const float *want)
+{
+    for (int c = 0; c < 4; c++)
+        if (!isfinite(got[c]) || fabsf(got[c] - want[c]) > 0.012f) return 0;
+    return 1;
+}
 static void run(void) {
     CHK(vkEndCommandBuffer(cb)); VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO }; si.commandBufferCount = 1; si.pCommandBuffers = &cb;
     CHK(vkQueueSubmit(queue, 1, &si, 0)); CHK(vkQueueWaitIdle(queue));
@@ -66,9 +72,22 @@ static int sample_view(const struct fmt *f, VkImage img, uint32_t base, uint32_t
         // The sampler's LOD bias adds to every LOD but the fetches', and the sum clamps to the view's levels: a
         // negative LOD must give the view's first mip, not reach the image's levels below it.
         uint32_t lod = k < 8 ? k : k < 16 ? k - 8 : 0; if (k >= 8 && k < 16 && lod >= n) continue;
-        if (k < 8 || k >= 17) { float fl = (k < 8 ? (float)k : k == 18 ? -2.0f : k == 19 ? -0.5f : 0.0f) + BIAS; lod = fl <= 0.0f ? 0u : (uint32_t)(fl + 0.5f); }
-        uint32_t l = base + (lod < n ? lod : n - 1); float want[4]; unsigned char b[16]; colour(f, l, want, b); const float *g = out + 4 * k; int ok = 1;
-        for (int c = 0; c < 4; c++) if (fabsf(g[c] - want[c]) > 0.012f) ok = 0;
+        int tie = 0;
+        if (k < 8 || k >= 17) {
+            float fl = (k < 8 ? (float)k : k == 18 ? -2.0f : k == 19 ? -0.5f : 0.0f) + BIAS;
+            fl = fminf(fmaxf(fl, 0.0f), (float)(n - 1));
+            lod = (uint32_t)floorf(fl + 0.5f);
+            // Vulkan nearest mip selection permits either neighbor at an exact half level.
+            tie = fl == (float)lod - 0.5f;
+        }
+        uint32_t l = base + lod;
+        float want[4]; unsigned char b[16]; colour(f, l, want, b);
+        const float *g = out + 4 * k;
+        int ok = matches(g, want);
+        if (!ok && tie) {
+            float other[4]; colour(f, l - 1, other, b);
+            ok = matches(g, other);
+        }
         if (!ok) { bad++; size_t L = strlen(line); if (L < 480) snprintf(line + L, sizeof(line) - L, " %s%u->(%.2f %.2f %.2f %.2f) want level %u (%.2f %.2f %.2f)", k < 8 ? "lod" : k < 16 ? "fetch" : k == 17 ? "auto" : k == 18 ? "lod-2:" : "lod-0.5:", lod, g[0], g[1], g[2], g[3], l, want[0], want[1], want[2]); }
     }
     int qn = (int)out[64], qw = (int)out[65];
