@@ -2,17 +2,16 @@
 # Build the focus-fixed winemac.so for the Sikarugir Wine 10.0 engines as an engine component:
 # dist/winemac-focus-<tag>.tar.xz holds winemac.so at its top level, and the manifest lays it over
 # engine/lib/wine/x86_64-unix/winemac.so once the Wine archive has unpacked (order 1).
-# The change itself, in source form and with the reasons, is spike/patches/winemac-sikarugir10.0-focus.patch.
-# This Sikarugir revision has no public source, so it goes in as four byte edits to Gcenx's own
-# binary, each checked against the bytes it replaces: a Wine archive with any other winemac.so
-# stops the build instead of patching the wrong place.
+# Sikarugir 10.0_8 already skips the synthetic WM_MOUSEACTIVATE, retains GOT_FOCUS in
+# makeFocused: and delivers windowDidBecomeKey: even when Wine made the window key.
+# Only the Retina resolution fix remains. Verify both the file and instruction before editing.
 # Usage: Scripts/build-winemac-focus.sh [tag]   -> prints the archive's sha256 and size
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TAG="${1:-$(date +%Y%m%d)}"
 WINE_URL=$(plutil -extract url raw -o - sikarugir.json)
 WINE_SHA=$(plutil -extract sha256 raw -o - sikarugir.json)
-MAC_SHA=4cbf65e363d6d8b5a70dba719b50b811fb4b2705985e93f777c6cb7a12878eb0
+MAC_SHA=40ac732abaa0a44716d944cc9982c04bcc56c0a206b66c313fe7cc3837404f94
 OUT=dist/winemac-focus; rm -rf "$OUT"; mkdir -p "$OUT" dist
 
 # The engine installer's download cache has the archive on any Mac that installed the default engine.
@@ -33,17 +32,12 @@ b = bytearray(open(sys.argv[1], 'rb').read())
 # (file offset, bytes there now, bytes written, what it does). __TEXT maps at address 0, so a file
 # offset is also the address a disassembler prints.
 EDITS = [
-    (0x40d87, '4883ec08', 'eb71',
-     'macdrv_window_got_focus: jump past the made-up WM_MOUSEACTIVATE(HTMENU) straight to "setting foreground window" (upstream b568eaac4a)'),
-    (0x193dc, '30', '20',
-     'makeFocused: discard mask GOT_FOCUS|LOST_FOCUS (0x30000000) becomes LOST_FOCUS (0x20000000) (CrossOver Hack #18896)'),
-    (0x1c584, '741d', '9090',
-     'windowDidBecomeKey: no early return when Wine made the window key, so Wine hears about it (CrossOver Hack #18896)'),
-    (0x25001, '41d3e6', '0f1f00',
+    (0x24ff1, '41d3e6', '0f1f00',
      'macdrv_GetDeviceCaps: shll %cl,%r14d (HORZRES/VERTRES doubled when retina_on) becomes a 3-byte nop, so a retina process sees the same size as GetSystemMetrics (athei fa43d6db2, highball#261)'),
 ]
 for off, old, new, why in EDITS:
     old_b, new_b = bytes.fromhex(old), bytes.fromhex(new)
+    assert len(old_b) == len(new_b), f'{off:#x}: an edit must keep the length'
     found = bytes(b[off:off + len(old_b)])
     if found != old_b:
         sys.exit(f'{off:#x}: expected {old}, found {found.hex()}')

@@ -20,8 +20,8 @@ cd "$(dirname "$0")/.."
 TAG="${1:-$(date +%Y%m%d)}"
 WINE_URL=$(plutil -extract url raw -o - sikarugir.json)
 WINE_SHA=$(plutil -extract sha256 raw -o - sikarugir.json)
-SERVER_SHA=6dfe1f9d2d8a67cc6a09a57966f5ef88fd461abe7321d6fb0d4a1672e8ff0350
-NTDLL_SHA=8eae29d1f367cdb32932a03b62d8503c7035dc2e783c638fb7bc69be85ab04e2
+SERVER_SHA=9ff32b0c77da11635ae2eb602b4c8cb8e1307c0ed9bc850fcb706932dcd6d920
+NTDLL_SHA=76c86e42859579d4176bf32879bd90b5f0f82eb6b4f74d1b4ce1a06e63af806c
 OUT=dist/wine10-dep; rm -rf "$OUT"; mkdir -p "$OUT/out" dist
 
 # The engine installer's download cache has the archive on any Mac that installed the default engine.
@@ -45,18 +45,19 @@ import sys
 # disassembler prints.
 FILES = [
     (sys.argv[1], sys.argv[2], [
-        (0x1f762, '4983fd02', '4983fd01',
+        (0x1f642, '4983fd02', '4983fd01',
          'mach_message_pump: a registration that meets a signaled object at index i unregisters '
          'objects 0..i-1 whenever i > 0 (was i > 1, which left object 0 registered)'),
     ]),
     (sys.argv[3], sys.argv[4], [
-        (0x2557a, '31d24183fd010f856b010000b803010000f6c1010f84e1010000',
-                  '8b7dc44c89f64489eae808020000b803010000e9e301000090 90'.replace(' ', ''),
+        # Match the timeout path's message ID, object list and count, then return STATUS_PENDING.
+        (0x256fa, '31d24183ff010f85fb000000b803010000f6c1010f8471010000',
+                  '8b7dcc4c89f64489fae898010000b803010000e9730100009090',
          'msync_wait_multiple: when an object becomes available while the registration is in '
-         'flight, call server_remove_wait(msgh_id, objs, count) at 0x25790 and return '
-         'STATUS_PENDING, as the timeout path at 0x25753 does, instead of lowering the waiter '
+         'flight, call server_remove_wait(msgh_id, objs, count) at 0x258a0 and return '
+         'STATUS_PENDING, as the timeout path at 0x25863 does, instead of lowering the waiter '
          'counts by hand and leaving the server holding the registration'),
-        (0x28d4f, '0f85b6020000', 'e9b702000090',
+        (0x28e3f, '0f85b6020000', 'e9b702000090',
          'NtSetInformationProcess, ProcessExecuteFlags: the branch taken when the permanent bit is '
          'set (return STATUS_ACCESS_DENIED, already in eax) becomes unconditional, so no request '
          'ever turns data execution prevention off and virtual_set_force_exec is never reached'),
