@@ -67,7 +67,8 @@ Simulator 2024), and to nothing else.
 
 ## Patches at a glance
 
-159 patches across six folders. Each folder's README starts with a table, one line per
+The [Intel](inputs.json) and [ARM64](inputs-arm64.json) build inputs pin the source revisions.
+Each folder's README starts with a table, one line per
 patch: what it fixes, the game or program that needed it, what kind of change it is, and where it
 stands upstream. The paragraphs under each table give the details and the measurements.
 
@@ -78,7 +79,7 @@ stands upstream. The paragraphs under each table give the details and the measur
 | [`patches-arm64/`](patches-arm64/) | 44 | WineHQ Wine 11.18 | arm64 |
 | [`fex/patches/`](fex/patches/) | 35 | FEX 2610 | arm64 |
 | [`moltenvk-arm64/`](moltenvk-arm64/) | 17 + 4 | MoltenVK 1.4.2 and the SPIRV-Cross it pins | arm64 |
-| [`renderers-arm64/`](renderers-arm64/) | 14 + 1 + 3 | vkd3d-proton 3.0.1, dxil-spirv and DXVK | arm64 |
+| [`renderers-arm64/`](renderers-arm64/) | [Renderer series](renderers-arm64/#at-a-glance) | VKD3D-Proton, dxil-spirv and DXVK | arm64 |
 
 The kinds used in the tables:
 
