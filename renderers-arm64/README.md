@@ -7,9 +7,9 @@ every DLL as a Wine builtin (Wine 11.18 ignores DLLs in WINEDLLPATH that are not
 `renderers/vkd3d/wine/aarch64-windows` and `renderers/dxvk/wine/aarch64-windows`, the overlays Highball's .vkd3d and
 .dxvk modes put first in WINEDLLPATH. The DLLs run under FEX like the games that load them.
 
-Each series is `git format-patch` output, applied with `git apply` to its pinned commit. Applied in order, vkd3d-proton's 0001 to 0006 and
-DXVK's 0001 to 0003 rebuild, file for file, the trees the Microsoft Flight Simulator 2024 runs of 2026-10-11 and 12
-were built from (checked on the M4). vkd3d-proton's 0007 came after those runs.
+Apply each series in filename order with `git apply` to its pinned commit, including the dxil-spirv
+submodule. Patch numbers stay stable when a fix moves upstream. The October 2026 Microsoft Flight Simulator
+2024 measurements used the earlier vkd3d-proton 3.0.1 and DXVK 1cad6cd trees.
 
 ## At a glance
 
@@ -27,7 +27,7 @@ vkd3d-proton or DXVK yet.
 | vkd3d-proton `0007` force_native_fp16 | Games lost pipelines using 16-bit shader operations (16 per Microsoft Flight Simulator 2024 run). | Microsoft Flight Simulator 2024 (its recipe sets it) | workaround (opt-in: `VKD3D_CONFIG=force_native_fp16`) | |
 | vkd3d-proton `0013` swapchain color space | HDR games showed a washed-out grey picture: the surface offered sRGB only, so SetColorSpace1 failed. | games opting in with `DXVK_HDR=1` (Forza Horizon 6, EA SPORTS FC 27) | opt in | KosmicKrisp `0011` |
 | vkd3d-proton `0014` FSR 3.1 on the driver's temporal upscale (MetalFX) | MetalFX's temporal scaler can run in place of the game's FSR 3.1 upscale. | games with FSR 3.1 whose recipe sets `HB_VKD3D_METALFX_FSR=1` (Forza Horizon 6) | Apple GPU (opt in) | KosmicKrisp `0013` |
-| DXVK `0001` unshared fallback | A crash at the game's first boot video when a texture could not be shared. | Microsoft Flight Simulator 2024 | general | Wine 0036 made sharing work later |
+| DXVK upstream unshared fallback | A crash at the game's first boot video when a texture could not be shared. | Microsoft Flight Simulator 2024 | general | Wine 0036 made sharing work later |
 | DXVK `0002` video memory budget | Games filled more memory than the GPU may wire, and the GPU stalled. | Microsoft Flight Simulator 2024 (its recipe sets it) | Apple GPU (opt-in: `dxgi.maxVideoMemoryBudget`) | |
 | DXVK `0003` relaxed features | DXVK rejected Apple GPUs for missing features, geometry shaders included. | every DXVK game on this line (the engine's base environment sets it) | workaround (opt-in: `DXVK_RELAX_FEATURES=1`) | from Michael Liendo's work (highball-db#6) |
 
@@ -85,12 +85,9 @@ vkd3d-proton or DXVK yet.
   most 3x, so FSR Ultra Performance at a display height not divisible by 3 asks for more than that and, with the
   switch on, gets a plain stretch instead of an upscale.
 
-### DXVK (master of 2026-10-09, 1cad6cd)
+### DXVK (v3.2.1)
 
-- `0001` a texture that cannot be shared is created unshared instead of calling vkGetMemoryWin32HandleKHR, which was
-  never loaded (Microsoft Flight Simulator 2024 crashed at its first boot video). Written before Wine's
-  patches-arm64/0036 gave MoltenVK shared memory the same day. It stays as the fallback when a texture cannot be
-  shared.
+- Upstream cf0a0d90 handles textures that cannot be shared. This replaces patch `0001`.
 - `0002` `dxgi.maxVideoMemoryBudget` (MB) caps the budget QueryVideoMemoryInfo reports, which on unified memory was
   about 80% of RAM and let games fill more than the GPU may wire.
 - `0003` geometry shaders are optional on every device (Apple GPUs have none), and `DXVK_RELAX_FEATURES=1` turns the
