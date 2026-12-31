@@ -3,9 +3,9 @@
 `fexunixlib_darwin.cpp` is the Unix helper FEX's Windows DLLs load from the ntdll.so directory: the
 same call table as FEX's Linux helper, with BSD calls, and TSO through `thread_set_x86_64_compat`.
 
-## Patch series for a FEX 2610 build (`patches/`)
+## Patch series for a FEX 2612.1 build (`patches/`)
 
-`build-arm64` builds `libarm64ecfex.dll` and `libwow64fex.dll` from FEX 2610 (`inputs-arm64.json`,
+`build-arm64` builds `libarm64ecfex.dll` and `libwow64fex.dll` from FEX 2612.1 (`inputs-arm64.json`,
 `fex-source`) with this series applied, for x86-64 programs that see what real x86-64 Windows shows
 them. That is the default since 2026-10-11. Dispatched with `fex_build: hangover`, it uses Hangover
 11.16's FEX 2608 DLLs instead, which have none of this. 0001 to 0017 were measured with
@@ -178,10 +178,8 @@ The Wine half is `patches-arm64/0022` to `0029` and `0043`. A one-line summary o
   Existing memory, region, COW, context, fiber and WoW64 SMC checks retain their passing results. Native Windows
   references and FH6 gameplay verification remain pending.
 
-- `0031` backports upstream call-checker bounds fixes 4dbb046 and 3a2b1c0. The native redirection table's
-  size is 32-bit, and the size itself is outside its valid indices. A controlled call to the actual runtime
-  checker gives 2/2 before and 4/0 after in normal/full modes. Context 546/0, memory 53/0 and fibers 86/0
-  remain passing. This internal runtime check does not establish game compatibility.
+- FEX 2612.1 contains the native redirection table bounds fixes from 4dbb046 and 3a2b1c0.
+  This replaces the earlier `0031` backport. The remaining patch numbers stay unchanged.
 
 - `0032` advances the stack-argument pointer when a misaligned x64 call retains its return address for native
   alignment. The old path passed argument five from the preceding slot and argument six from argument five's

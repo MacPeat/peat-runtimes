@@ -12,7 +12,7 @@
 #include <mach/mach_vm.h>
 #include <cstring>
 
-enum class FEXUnixLibFunctions : uint32_t { SetHardwareTSOControl, SetKernelUnalignedAtomicControl, Madvise, SetVMAName, GetSHMStatsVMA, DeleteSHMStatsFile, MapFile, GetPID, AliasWrite, ZeroPages, MAX };
+enum class FEXUnixLibFunctions : uint32_t { SetHardwareTSOControl, SetKernelUnalignedAtomicControl, Madvise, SetVMAName, GetSHMStatsVMA, DeleteSHMStatsFile, MapFile, GetPID, CheckSupportsTPIDRRO_CPU, AliasWrite, ZeroPages, MAX };
 struct FEXUnixLib_SetHardwareTSOControlArgs { bool Enable; };
 struct FEXUnixLib_SetKernelUnalignedAtomicControl { uint64_t Flags; };
 struct FEXUnixLib_Madvise { const void* Addr; size_t Size; int32_t Advise; uint32_t pad; };
@@ -116,9 +116,14 @@ static NTSTATUS ZeroPages(void* _Args) {
   if (r != Args->Addr) { trace("ZeroPages", (long)Args->Addr, (long)Args->Size); return STATUS_INTERNAL_ERROR; }
   return STATUS_SUCCESS;
 }
+// Darwin does not implement the Linux TPIDRRO_EL0 CPU index interface.
+static NTSTATUS CheckSupportsTPIDRRO_CPU(void* result) {
+  *static_cast<uint32_t*>(result) = 0;
+  return STATUS_SUCCESS;
+}
 static NTSTATUS GetPID(void* _Args) { trace("GetPID", 0, 0); reinterpret_cast<FEXUnixLib_GetPID*>(_Args)->Result = getpid(); return STATUS_SUCCESS; }
 
 extern "C" __attribute__((visibility("default"))) const unixlib_entry_t __wine_unix_call_funcs[] = {
-  TSOControl, UnalignedAtomicControl, Madvise, SetVMAName, GetSHMStatsVMA, DeleteSHMStatsFile, MapFile, GetPID, AliasWrite, ZeroPages,
+  TSOControl, UnalignedAtomicControl, Madvise, SetVMAName, GetSHMStatsVMA, DeleteSHMStatsFile, MapFile, GetPID, CheckSupportsTPIDRRO_CPU, AliasWrite, ZeroPages,
 };
 static_assert(sizeof(__wine_unix_call_funcs) / sizeof(__wine_unix_call_funcs[0]) == static_cast<uint32_t>(FEXUnixLibFunctions::MAX));

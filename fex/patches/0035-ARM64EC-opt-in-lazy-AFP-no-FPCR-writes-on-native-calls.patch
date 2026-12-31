@@ -34,7 +34,7 @@ HB_FEX_LAZY_AFP=1 is set.
 Built for arm64ec on FEX 2610 plus 0001 to 0034.
 ---
 diff --git a/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.cpp b/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.cpp
-index 8986ec4cf00ef30eccc11195d965941fbbf3944d..cde5cefbe8fff2f31a14d0f40e6a9cfc429b3e5e 100644
+index eab6441..96723b3 100644
 --- a/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.cpp
 +++ b/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.cpp
 @@ -650,9 +650,13 @@ void Arm64Emitter::FillSpecialRegs(ARMEmitter::Register TmpReg, ARMEmitter::Regi
@@ -75,7 +75,7 @@ index 8986ec4cf00ef30eccc11195d965941fbbf3944d..cde5cefbe8fff2f31a14d0f40e6a9cfc
      //
      // Disable FPCR.NEP and FPCR.AH and FPCR.FIZ
 diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
-index 9f04f23f93ff58689f9865f3684b36468ef2ed61..78d3ed6a8e3f6b2164e0e3cc6357f18ea70783f8 100644
+index 82a5b93..0a61e2c 100644
 --- a/FEXCore/Source/Interface/Core/Core.cpp
 +++ b/FEXCore/Source/Interface/Core/Core.cpp
 @@ -100,6 +100,7 @@ static bool IsWaitingX87Instruction(const FEXCore::X86Tables::X86InstInfo* Info)
@@ -87,13 +87,13 @@ index 9f04f23f93ff58689f9865f3684b36468ef2ed61..78d3ed6a8e3f6b2164e0e3cc6357f18e
  #ifdef ARCHITECTURE_arm64ec
  // Private profiling data, separate from the versioned shared statistics layout.
 diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
-index ce79d6ca242b711ded8f54b2b9d94db9ec023854..e3c2aa47db08f487c22a5c299cc1f90cf63536bc 100644
+index 70f55e7..48b7b06 100644
 --- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
 +++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
-@@ -700,8 +700,9 @@ Arm64JITCore::Arm64JITCore(FEXCore::Context::ContextImpl* ctx, FEXCore::Core::In
-   , HostSupportsSVE128 {ctx->HostFeatures.SupportsSVE128 != 0}
-   , HostSupportsSVE256 {ctx->HostFeatures.SupportsSVE256 != 0}
-   , HostSupportsAVX256 {ctx->HostFeatures.SupportsAVX && ctx->HostFeatures.SupportsSVE256}
+@@ -652,8 +652,9 @@ Arm64JITCore::Arm64JITCore(FEXCore::Context::ContextImpl* ctx, FEXCore::Core::In
+   , HostSupportsSVE128 {ctx->HostFeatures.SupportsSVE128()}
+   , HostSupportsSVE256 {ctx->HostFeatures.SupportsSVE256()}
+   , HostSupportsAVX256 {ctx->HostFeatures.SupportsAVX() && ctx->HostFeatures.SupportsSVE256()}
 -  , HostSupportsRPRES {ctx->HostFeatures.SupportsRPRES != 0}
 +  , HostSupportsRPRES {ctx->HostFeatures.SupportsRPRES != 0 && !FEXCore::Context::HbLazyAFP} // RPRES needs AH
    , HostSupportsAFP {ctx->HostFeatures.SupportsAFP != 0}
@@ -102,7 +102,7 @@ index ce79d6ca242b711ded8f54b2b9d94db9ec023854..e3c2aa47db08f487c22a5c299cc1f90c
    , CTX {ctx}
    , TempCodeBufferAllocator(ctx->CPUBackendAllocator, 0) {
 diff --git a/FEXCore/Source/Interface/Core/JIT/JITClass.h b/FEXCore/Source/Interface/Core/JIT/JITClass.h
-index 0e7e97c588920fb5ee022469f26b6fafed4f07d6..592c5c5f63e0a4f67af918bf323b0b88e3f0f241 100644
+index 955db1d..0383e6c 100644
 --- a/FEXCore/Source/Interface/Core/JIT/JITClass.h
 +++ b/FEXCore/Source/Interface/Core/JIT/JITClass.h
 @@ -78,6 +78,7 @@ private:
@@ -113,7 +113,7 @@ index 0e7e97c588920fb5ee022469f26b6fafed4f07d6..592c5c5f63e0a4f67af918bf323b0b88
    const bool HostSupportsFloatExceptions {};
  
    // x86 RCP*/RSQRT* never raise exceptions, but their host lowering (frecpe, frsqrte, fdiv, fsqrt) traps with the
-@@ -655,7 +656,8 @@ private:
+@@ -671,7 +672,8 @@ private:
                              ARMEmitter::VRegister Addend);
    using ScalarBinaryOpCaller = std::function<void(ARMEmitter::VRegister Dst, ARMEmitter::VRegister Src1, ARMEmitter::VRegister Src2)>;
    void VFScalarOperation(IR::OpSize OpSize, IR::OpSize ElementSize, bool ZeroUpperBits, ScalarBinaryOpCaller ScalarEmit,
@@ -124,7 +124,7 @@ index 0e7e97c588920fb5ee022469f26b6fafed4f07d6..592c5c5f63e0a4f67af918bf323b0b88
    void VFScalarUnaryOperation(IR::OpSize OpSize, IR::OpSize ElementSize, bool ZeroUpperBits, ScalarUnaryOpCaller ScalarEmit,
                                ARMEmitter::VRegister Dst, ARMEmitter::VRegister Vector1,
 diff --git a/FEXCore/Source/Interface/Core/JIT/VectorOps.cpp b/FEXCore/Source/Interface/Core/JIT/VectorOps.cpp
-index c6d8c28f5d220e9d1682475a58210b2b614eaaeb..ee2d6eddf29dc94175a83f378924cc4259c9cecf 100644
+index 11c47c3..c239bc6 100644
 --- a/FEXCore/Source/Interface/Core/JIT/VectorOps.cpp
 +++ b/FEXCore/Source/Interface/Core/JIT/VectorOps.cpp
 @@ -294,7 +294,8 @@ void Arm64JITCore::VFScalarFMAOperation(IR::OpSize OpSize, IR::OpSize ElementSiz
@@ -208,7 +208,7 @@ index c6d8c28f5d220e9d1682475a58210b2b614eaaeb..ee2d6eddf29dc94175a83f378924cc42
  }
  
  DEF_OP(VFSqrtScalarInsert) {
-@@ -1449,7 +1452,7 @@ DEF_OP(VFMin) {
+@@ -1458,7 +1461,7 @@ DEF_OP(VFMin) {
    } else {
      LOGMAN_THROW_A_FMT(!IsScalar, "should use VFMinScalarInsert instead");
  
@@ -217,7 +217,7 @@ index c6d8c28f5d220e9d1682475a58210b2b614eaaeb..ee2d6eddf29dc94175a83f378924cc42
        // AFP.AH lets fmin behave like x86 min
        fmin(SubRegSize, Dst.Q(), Vector1.Q(), Vector2.Q());
        return;
-@@ -1508,7 +1511,7 @@ DEF_OP(VFMax) {
+@@ -1517,7 +1520,7 @@ DEF_OP(VFMax) {
    } else {
      LOGMAN_THROW_A_FMT(!IsScalar, "should use VFMaxScalarInsert instead");
  
@@ -227,10 +227,10 @@ index c6d8c28f5d220e9d1682475a58210b2b614eaaeb..ee2d6eddf29dc94175a83f378924cc42
        fmax(SubRegSize, Dst.Q(), Vector1.Q(), Vector2.Q());
        return;
 diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
-index 7f4797476bd43f7226cc47abbacb8d14c7692649..6793f3461f6fdd86e0088bbef8fb55891a7f0a38 100644
+index 23341b8..6b84bf4 100644
 --- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
 +++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
-@@ -1333,7 +1333,7 @@ protected:
+@@ -1429,7 +1429,7 @@ protected:
        /* On AFP platforms, becomes fmin/fmax and preserves NZCV. Otherwise
         * becomes fcmp and clobbers.
         */
@@ -240,7 +240,7 @@ index 7f4797476bd43f7226cc47abbacb8d14c7692649..6793f3461f6fdd86e0088bbef8fb5589
        }
        break;
 diff --git a/FEXCore/include/FEXCore/Core/Context.h b/FEXCore/include/FEXCore/Core/Context.h
-index c9757e13620a7ec610c30f97dd0079afffcd4501..a9215b60fa529d48aad533f5cdbafb664d349164 100644
+index 04a6c79..4ce56ca 100644
 --- a/FEXCore/include/FEXCore/Core/Context.h
 +++ b/FEXCore/include/FEXCore/Core/Context.h
 @@ -39,6 +39,11 @@ namespace FEXCore::Context {
@@ -256,7 +256,7 @@ index c9757e13620a7ec610c30f97dd0079afffcd4501..a9215b60fa529d48aad533f5cdbafb66
    if (HbJitWriteFn) {
      HbJitWriteFn(Enable);
 diff --git a/Source/Windows/ARM64EC/Module.S b/Source/Windows/ARM64EC/Module.S
-index 0cf6831fccf27037afe276d39fd682808793319d..fdd7243e6c530e2284a7be6e3294ab24b90ba947 100644
+index 0cf6831..fdd7243 100644
 --- a/Source/Windows/ARM64EC/Module.S
 +++ b/Source/Windows/ARM64EC/Module.S
 @@ -56,10 +56,12 @@ BeginSimulation:
@@ -276,7 +276,7 @@ index 0cf6831fccf27037afe276d39fd682808793319d..fdd7243e6c530e2284a7be6e3294ab24
    cbz x17, 1f
    msr fpcr, x16
 diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
-index 168669f1f96b968195ef9db81babfd33909b7513..0ae4c379fb973201773cfadb34d79a7b4e5d8894 100644
+index ab3e943..de69cdc 100644
 --- a/Source/Windows/ARM64EC/Module.cpp
 +++ b/Source/Windows/ARM64EC/Module.cpp
 @@ -79,6 +79,7 @@ extern uint64_t SyscallTable[];
@@ -287,7 +287,7 @@ index 168669f1f96b968195ef9db81babfd33909b7513..0ae4c379fb973201773cfadb34d79a7b
  uintptr_t NtDllBase;
  
  // Exports on ARM64EC point to x64 fast forward sequences to allow for redirecting to the JIT if functions are hotpatched. This LUT is from their addresses to the relative addresses of the native code exports.
-@@ -908,6 +909,15 @@ NTSTATUS ProcessInit() {
+@@ -979,6 +980,15 @@ NTSTATUS ProcessInit() {
    if (const char* Setting = std::getenv("HB_FEX_MAPJIT"); Setting && Setting[0] == '1') {
      FEXCore::Context::HbJitWriteFn = HbJitWriteToggle;
    }

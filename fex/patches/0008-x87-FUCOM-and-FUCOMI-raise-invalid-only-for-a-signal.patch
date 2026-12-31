@@ -5,13 +5,6 @@ Subject: [PATCH] x87: FUCOM and FUCOMI raise invalid only for a signalling NaN
 
 Every x87 compare set IE when the result was unordered, and the SoftFloat compare signalled invalid for any NaN, so FUCOM, FUCOMP, FUCOMPP, FUCOMI and FUCOMIP with a quiet NaN set IE, and raised #MF when the program had unmasked it. Those are the unordered compares compilers use for == and !=; only a signalling NaN or an unsupported encoding (unnormal, pseudo-NaN, pseudo-infinity) raises invalid there. FCMP now checks the operands itself and signals only for those, which is right for every compare, and FCOMI adds IE for a quiet NaN only for the FCOM, FCOMI and FICOM forms (a new Quiet argument in the opcode tables). FTST keeps its own IE.
 ---
- FEXCore/Source/Common/SoftFloat.h             | 29 +++++--
- .../Source/Interface/Core/OpcodeDispatcher.h  |  5 +-
- .../Interface/Core/OpcodeDispatcher/X87.cpp   | 10 ++-
- .../Core/OpcodeDispatcher/X87F64.cpp          |  4 +-
- .../Interface/Core/X86Tables/X87Tables.cpp    | 84 +++++++++----------
- 5 files changed, 78 insertions(+), 54 deletions(-)
-
 diff --git a/FEXCore/Source/Common/SoftFloat.h b/FEXCore/Source/Common/SoftFloat.h
 index 0613b47..3588fcd 100644
 --- a/FEXCore/Source/Common/SoftFloat.h
@@ -57,10 +50,10 @@ index 0613b47..3588fcd 100644
  
    FEXCORE_PRESERVE_ALL_ATTR static X80SoftFloat FSCALE(softfloat_state* state, const X80SoftFloat& lhs, const X80SoftFloat& rhs) {
 diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
-index 14044cc..caf6d48 100644
+index ce79738..f35a9ad 100644
 --- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
 +++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
-@@ -763,13 +763,14 @@ public:
+@@ -774,13 +774,14 @@ public:
      FLAGS_X87,
      FLAGS_RFLAGS,
    };
@@ -78,11 +71,11 @@ index 14044cc..caf6d48 100644
    void FILDF64(OpcodeArgs);
    void FISTF64(OpcodeArgs, bool Truncate);
 diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp
-index cb8d757..d668aa2 100644
+index 1fdc58f..4d2b5a3 100644
 --- a/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp
 +++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp
-@@ -639,7 +639,7 @@ void OpDispatchBuilder::X87FYL2X(OpcodeArgs, bool IsFYL2XP1) {
-   }
+@@ -666,7 +666,7 @@ void OpDispatchBuilder::X87FYL2X(OpcodeArgs, bool IsFYL2XP1) {
+   StoreX87FIP(Op);
  }
  
 -void OpDispatchBuilder::FCOMI(OpcodeArgs, IR::OpSize Width, bool Integer, OpDispatchBuilder::FCOMIFlags WhichFlags, bool PopTwice) {
@@ -90,7 +83,7 @@ index cb8d757..d668aa2 100644
    Ref arg {};
    Ref b {};
  
-@@ -691,9 +691,11 @@ void OpDispatchBuilder::FCOMI(OpcodeArgs, IR::OpSize Width, bool Integer, OpDisp
+@@ -718,9 +718,11 @@ void OpDispatchBuilder::FCOMI(OpcodeArgs, IR::OpSize Width, bool Integer, OpDisp
      SetRFLAG<FEXCore::X86State::RFLAG_AF_RAW_LOC>(Constant(0));
    }
  
@@ -106,11 +99,11 @@ index cb8d757..d668aa2 100644
    if (PopTwice) {
      _PopStackDestroy();
 diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87F64.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87F64.cpp
-index 33fba69..5e4ace7 100644
+index 28c0614..195fa41 100644
 --- a/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87F64.cpp
 +++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87F64.cpp
-@@ -332,7 +332,9 @@ void OpDispatchBuilder::FTSTF64(OpcodeArgs) {
-   ConvertNZCVToX87();
+@@ -348,7 +348,9 @@ void OpDispatchBuilder::FTSTF64(OpcodeArgs) {
+   StoreX87FIP(Op);
  }
  
 -void OpDispatchBuilder::FCOMIF64(OpcodeArgs, IR::OpSize Width, bool Integer, OpDispatchBuilder::FCOMIFlags WhichFlags, bool PopTwice) {
@@ -121,7 +114,7 @@ index 33fba69..5e4ace7 100644
    Ref b {};
  
 diff --git a/FEXCore/Source/Interface/Core/X86Tables/X87Tables.cpp b/FEXCore/Source/Interface/Core/X86Tables/X87Tables.cpp
-index 5d2dff3..4785d59 100644
+index 1f52c6f..c661ba0 100644
 --- a/FEXCore/Source/Interface/Core/X86Tables/X87Tables.cpp
 +++ b/FEXCore/Source/Interface/Core/X86Tables/X87Tables.cpp
 @@ -23,10 +23,10 @@ constexpr std::array<DispatchTableEntry, 140> X87F64OpTable = {{
