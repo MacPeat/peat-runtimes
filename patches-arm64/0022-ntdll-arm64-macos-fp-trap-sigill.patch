@@ -1,6 +1,8 @@
+diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
+index a6c693b..71e8cfa 100644
 --- a/dlls/ntdll/unix/signal_arm64.c
 +++ b/dlls/ntdll/unix/signal_arm64.c
-@@ -214,6 +214,15 @@
+@@ -217,6 +217,15 @@ C_ASSERT( sizeof( struct syscall_frame ) == 0x330 );
  #define ESR_ELx_EC_SOFTSTP_LOW          0x32
  #define ESR_ELx_EC_SOFTSTP_CUR          0x33
  #define ESR_ELx_EC_BRK64                0x3c
@@ -16,14 +18,10 @@
  #define ESR_ELx_ISS_DABT_WNR(esr)       (((esr) >> 6) & 0x01)
  #define ESR_ELx_ISS_BRK_COMMENT(esr)    ((esr) & 0xffff)
  #define ESR_ELx_ISS_DFSC(esr)           ((esr) & 0x3f)
-@@ -302,6 +311,25 @@
-     sigcontext->uc_mcontext->__ns.__fpcr = context->Fpcr;
-     sigcontext->uc_mcontext->__ns.__fpsr = context->Fpsr;
-     memcpy( sigcontext->uc_mcontext->__ns.__v, context->V, sizeof(context->V) );
-+#endif
-+}
-+
-+
+@@ -347,6 +356,25 @@ static inline void leave_handler( struct thread_data *data, ucontext_t *sigconte
+ }
+ 
+ 
 +/***********************************************************************
 + *           clear_fpcr_traps
 + *
@@ -39,23 +37,27 @@
 +    if (fp) fp->fpcr &= ~FPCR_TRAP_ENABLES;
 +#elif defined(__APPLE__)
 +    sigcontext->uc_mcontext->__ns.__fpcr &= ~FPCR_TRAP_ENABLES;
- #endif
- }
- 
-@@ -797,6 +825,7 @@
++#endif
++}
++
++
+ /***********************************************************************
+  *           save_context
+  *
+@@ -881,6 +909,7 @@ static void setup_raise_exception( struct thread_data *data, ucontext_t *sigcont
      SP_sig(sigcontext) = (ULONG_PTR)stack;
      PC_sig(sigcontext) = (ULONG_PTR)pKiUserExceptionDispatcher;
      REGn_sig(18, sigcontext) = (ULONG_PTR)data->teb;
 +    clear_fpcr_traps( sigcontext );
+     leave_handler( data, sigcontext );
  }
  
- 
-@@ -1185,7 +1214,26 @@
+@@ -1284,6 +1313,25 @@ static void ill_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
      CONTEXT context;
      EXCEPTION_RECORD rec = { .ExceptionCode = EXCEPTION_ILLEGAL_INSTRUCTION,
                               .ExceptionAddress = (void *)PC_sig(sigcontext) };
 +    DWORD64 esr = get_fault_esr( sigcontext );
- 
++
 +    /* A trapped floating-point exception (the FPCR trap enables, which Apple
 +     * silicon implements) arrives on macOS as SIGILL with ILL_ILLTRP; the
 +     * syndrome tells it apart (Linux reports these as SIGFPE, see fpe_handler).
@@ -73,7 +75,6 @@
 +        setup_raise_exception( data, sigcontext, &rec, &context );
 +        return;
 +    }
-+
+ 
      if (!(PSTATE_sig( sigcontext ) & 0x10) && /* AArch64 (not WoW) */
          !(PC_sig( sigcontext ) & 3))
-     {

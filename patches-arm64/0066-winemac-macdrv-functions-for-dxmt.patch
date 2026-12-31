@@ -21,10 +21,10 @@ without the patch, and a window of another process is not handled.
 Upstream: not sent.
 
 diff --git a/dlls/winemac.drv/cocoa_window.m b/dlls/winemac.drv/cocoa_window.m
-index 33acf81..b31e38c 100644
+index ce78187..1b370db 100644
 --- a/dlls/winemac.drv/cocoa_window.m
 +++ b/dlls/winemac.drv/cocoa_window.m
-@@ -3691,6 +3691,18 @@ void macdrv_release_metal_device(id<MTLDevice> device)
+@@ -3614,6 +3614,18 @@ void macdrv_release_metal_device(id<MTLDevice> device)
      return metalView;
  }
  
@@ -44,22 +44,22 @@ index 33acf81..b31e38c 100644
  {
      __block CAMetalLayer* layer;
 diff --git a/dlls/winemac.drv/macdrv_cocoa.h b/dlls/winemac.drv/macdrv_cocoa.h
-index 3d9de04..c868519 100644
+index 5b1e8bc..c472a1d 100644
 --- a/dlls/winemac.drv/macdrv_cocoa.h
 +++ b/dlls/winemac.drv/macdrv_cocoa.h
-@@ -535,6 +535,7 @@ extern void macdrv_order_cocoa_window(WineWindow *window, WineWindow *prev,
- extern void macdrv_release_metal_device(id_MTLDevice device);
- extern WineMetalView *macdrv_view_create_metal_view(WineContentView *view, id_MTLDevice device);
+@@ -492,6 +492,7 @@ extern MTLDevice_id macdrv_create_metal_device(void);
+ extern void macdrv_release_metal_device(MTLDevice_id device);
+ extern WineMetalView *macdrv_view_create_metal_view(WineContentView *view, MTLDevice_id device);
  extern CAMetalLayer *macdrv_view_get_metal_layer(WineMetalView *view);
 +extern WineContentView *macdrv_get_window_content_view(WineWindow *window);
  extern void macdrv_view_release_metal_view(WineMetalView *view);
- extern id_WineMetalSwapChain macdrv_create_view_swapchain(WineContentView *view);
- extern id_WineMetalSwapChain macdrv_create_offscreen_swapchain(void* hwnd, CGRect bounds, CGRect frame);
+ extern WineMetalSwapChain_id macdrv_create_view_swapchain(WineContentView *view);
+ extern WineMetalSwapChain_id macdrv_create_offscreen_swapchain(void* hwnd, CGRect bounds, CGRect frame);
 diff --git a/dlls/winemac.drv/window.c b/dlls/winemac.drv/window.c
-index 60ee7ca..6dbf733 100644
+index e53c660..58ad0ad 100644
 --- a/dlls/winemac.drv/window.c
 +++ b/dlls/winemac.drv/window.c
-@@ -2266,3 +2266,81 @@ void init_win_context(void)
+@@ -2237,3 +2237,87 @@ void init_win_context(void)
      pthread_mutex_init(&win_data_mutex, &attr);
      pthread_mutexattr_destroy(&attr);
  }
@@ -114,15 +114,21 @@ index 60ee7ca..6dbf733 100644
 +    free(data);
 +}
 +
++/* Keep DXMT's BOOL parameter across Wine's switch to bool. */
++static WineWindow *dxmt_get_cocoa_window(HWND hwnd, BOOL require_on_screen)
++{
++    return macdrv_get_cocoa_window(hwnd, !!require_on_screen);
++}
++
 +struct macdrv_functions_t
 +{
 +    void (*macdrv_init_display_devices)(BOOL);
 +    struct dxmt_win_data *(*get_win_data)(HWND hwnd);
 +    void (*release_win_data)(struct dxmt_win_data *data);
 +    WineWindow *(*macdrv_get_cocoa_window)(HWND hwnd, BOOL require_on_screen);
-+    id_MTLDevice (*macdrv_create_metal_device)(void);
-+    void (*macdrv_release_metal_device)(id_MTLDevice d);
-+    WineMetalView *(*macdrv_view_create_metal_view)(WineContentView *v, id_MTLDevice d);
++    MTLDevice_id (*macdrv_create_metal_device)(void);
++    void (*macdrv_release_metal_device)(MTLDevice_id d);
++    WineMetalView *(*macdrv_view_create_metal_view)(WineContentView *v, MTLDevice_id d);
 +    CAMetalLayer *(*macdrv_view_get_metal_layer)(WineMetalView *v);
 +    void (*macdrv_view_release_metal_view)(WineMetalView *v);
 +    void (*on_main_thread)(void *block);
@@ -133,7 +139,7 @@ index 60ee7ca..6dbf733 100644
 +    NULL,
 +    dxmt_get_win_data,
 +    dxmt_release_win_data,
-+    macdrv_get_cocoa_window,
++    dxmt_get_cocoa_window,
 +    macdrv_create_metal_device,
 +    macdrv_release_metal_device,
 +    macdrv_view_create_metal_view,

@@ -1,0 +1,91 @@
+ntdll: match the x18 ABI of Peat's signed Wine loader
+
+The loader uses the SDK 11.0 compatibility field for x18. Switching the
+thread to the custom ABI again on the first return to Windows traps in
+os_set_custom_x18_abi_enabled before wineboot starts. Keep the upstream
+transition code for the eventual loader migration.
+
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -403,12 +403,17 @@
+ #endif
+ }
+ 
++/* The signed Peat WineLoader and the development loader use the macOS 11
++ * SDK compatibility ABI for x18. The dynamic switch is only for a loader
++ * linked against the newer ABI. Remove this define when both migrate. */
++#define PEAT_LEGACY_X18
++
+ /***********************************************************************
+  *           init_handler
+  */
+ static inline struct thread_data *init_handler( ucontext_t *sigcontext )
+ {
+-#ifdef __APPLE__
++#if defined(__APPLE__) && !defined(PEAT_LEGACY_X18)
+     /* If enabled, disable the custom x18 ABI and set the low bit of uc_link for later reference. */
+     if (os_custom_x18_abi_enabled())
+     {
+@@ -425,7 +430,7 @@
+  */
+ static inline void leave_handler( struct thread_data *data, ucontext_t *sigcontext )
+ {
+-#ifdef __APPLE__
++#if defined(__APPLE__) && !defined(PEAT_LEGACY_X18)
+     if (!is_inside_signal_stack( data, (void *)SP_sig(sigcontext )) &&
+         !is_inside_syscall( data, SP_sig(sigcontext )))
+     {
+@@ -1126,7 +1131,7 @@
+                    "stp d12, d13, [x29, #0x80]\n\t"
+                    "stp d14, d15, [x29, #0x90]\n\t"
+                    "stp x1, x2, [x29, #0xa0]\n\t" /* ret_ptr, ret_len */
+-#ifdef __APPLE__
++#if defined(__APPLE__) && !defined(PEAT_LEGACY_X18)
+                    "mov x20, x0\n\t"
+                    "mov x21, x3\n\t"
+                    "mov x22, x4\n\t"
+@@ -2050,7 +2055,7 @@
+         hb_enter_emulation_dispatcher( user_context, pKiUserEmulationDispatcher, frame->fpcr, frame->fpsr );
+     }
+ #endif
+-#ifdef __APPLE__
++#if defined(__APPLE__) && !defined(PEAT_LEGACY_X18)
+     os_set_custom_x18_abi_enabled( false );
+ #endif
+     raise( SIGUSR2 );
+@@ -2222,7 +2227,7 @@
+                    "mov x22, sp\n\t"
+                    "mov x24, x18\n\t"
+                    __ASM_CFI_CFA_IS_AT2(x22, 0x98, 0x02) /* frame->syscall_cfa */
+-#ifdef __APPLE__
++#if defined(__APPLE__) && !defined(PEAT_LEGACY_X18)
+                    "stp x0, x1, [sp, #-0x50]!\n\t"
+                    "stp x2, x3, [sp, #0x10]\n\t"
+                    "stp x4, x5, [sp, #0x20]\n\t"
+@@ -2262,7 +2267,7 @@
+                    "mov sp, x22\n"
+                    __ASM_CFI_CFA_IS_AT2(sp, 0x98, 0x02) /* frame->syscall_cfa */
+                    __ASM_LOCAL_LABEL("__wine_syscall_dispatcher_return") ":\n\t"
+-#ifdef __APPLE__
++#if defined(__APPLE__) && !defined(PEAT_LEGACY_X18)
+                    "mov x21, x0\n\t"
+                    "mov x0, #1\n\t"
+                    "bl " __ASM_NAME("os_set_custom_x18_abi_enabled") "\n\t"
+@@ -2404,7 +2409,7 @@
+                    __ASM_CFI_CFA_IS_AT2(x19, 0x98, 0x02) /* frame->syscall_cfa */
+                    "ldr x16, [x0, x1, lsl 3]\n\t"
+                    "mov x0, x2\n\t"             /* args */
+-#ifdef __APPLE__
++#if defined(__APPLE__) && !defined(PEAT_LEGACY_X18)
+                    "mov x20, x0\n\t"
+                    "mov x21, x16\n\t"
+                    "mov x0, xzr\n\t"
+@@ -2416,7 +2421,7 @@
+                    "ldr w16, [sp, #0x10c]\n\t"  /* frame->restore_flags */
+                    "cbnz w16, " __ASM_LOCAL_LABEL("__wine_syscall_dispatcher_return") "\n\t"
+                    __ASM_CFI_CFA_IS_AT2(sp, 0x98, 0x02) /* frame->syscall_cfa */
+-#ifdef __APPLE__
++#if defined(__APPLE__) && !defined(PEAT_LEGACY_X18)
+                    "mov x20, x0\n\t"
+                    "mov x0, #1\n\t"
+                    "bl " __ASM_NAME("os_set_custom_x18_abi_enabled") "\n\t"

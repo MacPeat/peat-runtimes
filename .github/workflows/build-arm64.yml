@@ -7,9 +7,8 @@
 #
 # What this build has: a prefix that boots in seconds, both halves populated, 32-bit and 64-bit x86
 # programs at Rosetta speed on a compute loop, Vulkan through MoltenVK. What it lacks: a renderer
-# overlay. DXMT needs the Mac driver's Metal glue, which upstream Wine does not carry (CrossOver's
-# tree does), so no overlay is packaged here until CrossOver 27's sources are out or the glue is
-# ported. GStreamer is the official macOS framework, pruned to what winegstreamer uses
+# overlay. Patches 0066 and 0068 export the Metal driver table. DXMT and D3DMetal
+# are installed separately. GStreamer is the official macOS framework, pruned to what winegstreamer uses
 # (gstreamer/prune.py), in frameworks/ as for the Intel engines.
 #
 # FEX: built from the pinned tag with the series in fex/patches/ (the default since 2026-10-11, the owner's

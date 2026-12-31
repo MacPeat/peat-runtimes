@@ -13,17 +13,19 @@ paired correction 160/0 in normal/full validation, x64 Wine control 160/0.
 Memory 51/0, context 546/0, fibers 86/0 and invalid-context 108/0 unchanged.
 Native Windows reference and FH6 gameplay verification remain pending.
 
+diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
+index 5873e96..2695c8a 100644
 --- a/dlls/ntdll/signal_arm64ec.c
 +++ b/dlls/ntdll/signal_arm64ec.c
-@@ -63,6 +63,7 @@
+@@ -72,6 +72,7 @@ static void     (WINAPI *pKeepX64DebugRegisters)(CONTEXT*);
  static BOOL     (WINAPI *pGetX64Mxcsr)(UINT*);
  static BOOL     (WINAPI *pSetX64Mxcsr)(UINT);
  static ULONG    (WINAPI *pGuestProtection)(void*,ULONG);
 +static BOOL     (WINAPI *pGuestProtectionRange)(void*,ULONG*,SIZE_T*);
  
- static BOOLEAN emulated_processor_features[PROCESSOR_FEATURE_MAX];
- static BYTE KiUserExceptionDispatcher_orig[16]; /* to detect patching */
-@@ -253,6 +254,7 @@
+ /* store full xstate before the config is fully initialized */
+ static BOOLEAN emulated_processor_features[PROCESSOR_FEATURE_MAX] = { [PF_AVX_INSTRUCTIONS_AVAILABLE] = TRUE };
+@@ -240,6 +241,7 @@ NTSTATUS arm64ec_process_init( HMODULE module )
      GET_PTR( GetX64Mxcsr );
      GET_PTR( SetX64Mxcsr );
      GET_PTR( GuestProtection );
@@ -31,7 +33,7 @@ Native Windows reference and FH6 gameplay verification remain pending.
  #undef GET_PTR
  
      RtlGetCurrentPeb()->ChpeV2ProcessInfo = info;
-@@ -913,7 +915,34 @@
+@@ -919,7 +921,34 @@ NTSTATUS SYSCALL_API NtQueryVirtualMemory( HANDLE process, LPCVOID addr, MEMORY_
          pGuestProtection && RtlIsCurrentProcess( process ))
      {
          MEMORY_BASIC_INFORMATION *info = buffer;

@@ -21,10 +21,10 @@ Both are off unless the variable is set. Measured with FEX patch 0033 on a base 
 a stall of about 100 ms every 1.1 s to none over 80 ms in free roam (2026-10-31).
 ---
 diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
-index d1ee3de..a9a9b70 100644
+index 5f38185..d5ffcf0 100644
 --- a/dlls/ntdll/unix/signal_arm64.c
 +++ b/dlls/ntdll/unix/signal_arm64.c
-@@ -1766,9 +1766,59 @@ void signal_init_process( TEB *teb )
+@@ -1878,12 +1878,62 @@ void signal_init_process( TEB *teb )
  /***********************************************************************
   *           syscall_dispatcher_return_slowpath
   */
@@ -80,13 +80,16 @@ index d1ee3de..a9a9b70 100644
 +        hb_enter_emulation_dispatcher( user_context, pKiUserEmulationDispatcher, frame->fpcr, frame->fpsr );
 +    }
 +#endif
+ #ifdef __APPLE__
+     os_set_custom_x18_abi_enabled( false );
+ #endif
      raise( SIGUSR2 );
 +    return x0;
  }
  
  /***********************************************************************
-@@ -1963,14 +2013,16 @@ __ASM_GLOBAL_FUNC( __wine_syscall_dispatcher,
-                    __ASM_LOCAL_LABEL("__wine_syscall_dispatcher_return") ":\n\t"
+@@ -2099,14 +2149,16 @@ __ASM_GLOBAL_FUNC( __wine_syscall_dispatcher,
+ #endif
                     "ldr w16, [sp, #0x10c]\n\t"  /* frame->restore_flags */
                     "tbz x16, #16, 1f\n\t"       /* RESTORE_FLAGS_EMULATION */
 -                   "bl " __ASM_NAME("syscall_dispatcher_return_slowpath") "\n"
@@ -105,10 +108,10 @@ index d1ee3de..a9a9b70 100644
                     "ldp x2, x3, [sp, #0x10]\n\t"
                     "ldp x4, x5, [sp, #0x20]\n\t"
 diff --git a/dlls/ntdll/unix/thread.c b/dlls/ntdll/unix/thread.c
-index b06ea92..8461482 100644
+index 23e2263..63c83c0 100644
 --- a/dlls/ntdll/unix/thread.c
 +++ b/dlls/ntdll/unix/thread.c
-@@ -2649,6 +2649,16 @@ NTSTATUS WINAPI NtSetInformationThread( HANDLE handle, THREADINFOCLASS class,
+@@ -2691,6 +2691,16 @@ NTSTATUS WINAPI NtSetInformationThread( HANDLE handle, THREADINFOCLASS class,
          return status;
      }
  
@@ -126,10 +129,10 @@ index b06ea92..8461482 100644
      {
          const THREAD_NAME_INFORMATION *info = data;
 diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
-index 2fe3ef2..bbcd4b2 100644
+index 80f205d..4809a47 100644
 --- a/dlls/ntdll/unix/virtual.c
 +++ b/dlls/ntdll/unix/virtual.c
-@@ -274,6 +274,45 @@ static inline BOOL use_aslr(void)
+@@ -302,6 +302,45 @@ static inline BOOL is_write_exec_fault( const void *addr, BYTE vprot )
   * Code inside PE images stays read-execute; a mixed 16K page flips the same way. */
  #define HB_JIT 1
  #include <pthread.h>
@@ -175,7 +178,7 @@ index 2fe3ef2..bbcd4b2 100644
  struct jit_range { char *base; size_t size; };
  static struct jit_range jit_ranges[2048];
  static unsigned int jit_count;
-@@ -2090,6 +2129,11 @@ static inline int mprotect_exec( void *base, size_t size, int unix_prot )
+@@ -1850,6 +1889,11 @@ static inline int mprotect_exec( void *base, size_t size, int unix_prot )
      if ((unix_prot & PROT_EXEC) && (unix_prot & PROT_WRITE))
      {
          struct file_view *view = find_view( base, 0 );
@@ -187,7 +190,7 @@ index 2fe3ef2..bbcd4b2 100644
          if (view && (view->protect & SEC_IMAGE)) unix_prot &= ~PROT_WRITE;  /* image code: read-execute, writes flip the page */
          else if (is_jit_addr( base )) return 0;                              /* already a W^X range, keep its current state */
          else return make_jit_range( base, size );
-@@ -4857,6 +4901,18 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec,
+@@ -4713,6 +4757,18 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec,
      vprot = get_host_page_vprot( page );
  
  #ifdef HB_JIT
@@ -206,7 +209,7 @@ index 2fe3ef2..bbcd4b2 100644
      if (!(vprot & VPROT_GUARD) && is_jit_addr( addr ) &&
          (err == EXCEPTION_WRITE_FAULT || err == EXCEPTION_EXECUTE_FAULT))
      {
-@@ -5407,8 +5463,20 @@ static NTSTATUS allocate_virtual_memory( void **ret, SIZE_T *size_ptr, ULONG typ
+@@ -5258,8 +5314,20 @@ static NTSTATUS allocate_virtual_memory( void **ret, SIZE_T *size_ptr, ULONG typ
  
              if (vprot & VPROT_WRITECOPY) status = STATUS_INVALID_PAGE_PROTECTION;
              else if (is_dos_memory) status = allocate_dos_memory( &view, vprot );
