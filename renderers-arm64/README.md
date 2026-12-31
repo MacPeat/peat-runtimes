@@ -7,9 +7,9 @@ every DLL as a Wine builtin (Wine 11.18 ignores DLLs in WINEDLLPATH that are not
 `renderers/vkd3d/wine/aarch64-windows` and `renderers/dxvk/wine/aarch64-windows`, the overlays Highball's .vkd3d and
 .dxvk modes put first in WINEDLLPATH. The DLLs run under FEX like the games that load them.
 
-Each series is `git format-patch` output, applied with `git apply` to its pinned commit. Applied in order, vkd3d-proton's 0001 to 0006 and
-DXVK's 0001 to 0003 rebuild, file for file, the trees the Microsoft Flight Simulator 2024 runs of 2026-10-11 and 12
-were built from (checked on the M4). vkd3d-proton's 0007 came after those runs.
+Apply each series in filename order with `git apply` to its pinned commit, including the dxil-spirv
+submodule. Patch numbers stay stable when a fix moves upstream. The October 2026 Microsoft Flight Simulator
+2024 measurements used the earlier vkd3d-proton 3.0.1 and DXVK 1cad6cd trees.
 
 ## At a glance
 
@@ -18,7 +18,7 @@ vkd3d-proton or DXVK yet.
 
 | Patch | What it fixes | Needed by | Kind | Pairs with |
 |---|---|---|---|---|
-| vkd3d-proton `0001` optional cooperative matrix | No Direct3D 12 device could be created on MoltenVK. | every D3D12 game | general | |
+| vkd3d-proton upstream optional cooperative matrix | No Direct3D 12 device could be created on MoltenVK. | every D3D12 game | general | |
 | vkd3d-proton `0002` warnings, not a failed device | Device creation failed for missing transform feedback, single texel alignment and robustness2. | every D3D12 game | workaround | 0004 |
 | vkd3d-proton `0003` decompression region count | Two NV memory decompression shaders failed to translate (Metal refuses atomics on vector elements). | general | Apple GPU | |
 | vkd3d-proton `0004` emulated null descriptors | GPU faults when shaders touch null descriptors, on devices without nullDescriptor. | general | workaround | 0002 |
@@ -33,9 +33,9 @@ vkd3d-proton or DXVK yet.
 
 ## Details
 
-### vkd3d-proton (v3.0.1)
+### vkd3d-proton (v3.2)
 
-- `0001` vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR is optional (winevulkan returns NULL for it on MoltenVK).
+- Upstream now loads vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR as an extension, replacing `0001`.
 - `0002` missing transform feedback queries, single texel alignment and robustness2 are warnings, not a failed
   device.
 - `0003` the NV memory decompression shaders count regions in an array, not a uvec3 (Metal refuses an atomic on a

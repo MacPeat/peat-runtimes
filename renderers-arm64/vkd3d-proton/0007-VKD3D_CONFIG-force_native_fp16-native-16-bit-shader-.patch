@@ -10,53 +10,39 @@ lose those pipelines ("Attempting to use 16-bit operations in shader ..., but th
 pipelines per Microsoft Flight Simulator 2024 run on both drivers. The flag drops the two denorm requirements and
 keeps the others, so float16 denormals may flush on such devices.
 ---
- include/vkd3d.h     |  1 +
- libs/vkd3d/device.c | 10 ++++++++--
- 2 files changed, 9 insertions(+), 2 deletions(-)
-
-diff --git a/include/vkd3d.h b/include/vkd3d.h
-index bc77c8c..86bde66 100644
---- a/include/vkd3d.h
-+++ b/include/vkd3d.h
-@@ -120,6 +120,7 @@ extern "C" {
- #define VKD3D_CONFIG_FLAG_DEFER_RESOURCE_DESTRUCTION (1ull << 60)
- #define VKD3D_CONFIG_FLAG_PREFER_THIN_UAV_TILING (1ull << 61)
- #define VKD3D_CONFIG_FLAG_EXTENDED_DEBUG_UTILS (1ull << 62)
-+#define VKD3D_CONFIG_FLAG_FORCE_NATIVE_FP16 (1ull << 63)
- 
- struct vkd3d_instance;
- 
+diff --git a/include/private/config_flag_decl.h b/include/private/config_flag_decl.h
+index 50c6761..6731c54 100644
+--- a/include/private/config_flag_decl.h
++++ b/include/private/config_flag_decl.h
+@@ -76,3 +76,4 @@ VKD3D_DECL_CONFIG("adreno_7xx_extra_compat", ADRENO_7XX_EXTRA_COMPAT)
+ VKD3D_DECL_CONFIG("descriptor_heap_robustness", DESCRIPTOR_HEAP_ROBUSTNESS)
+ VKD3D_DECL_CONFIG("no_default_heap_robustness", NO_DEFAULT_HEAP_ROBUSTNESS)
+ VKD3D_DECL_CONFIG("clear_table_offsets_on_rebind", CLEAR_TABLE_OFFSETS_ON_REBIND)
++VKD3D_DECL_CONFIG("force_native_fp16", FORCE_NATIVE_FP16)
 diff --git a/libs/vkd3d/device.c b/libs/vkd3d/device.c
-index 9c10f41..dfb412f 100644
+index 26d3d70..3245d40 100644
 --- a/libs/vkd3d/device.c
 +++ b/libs/vkd3d/device.c
-@@ -1304,6 +1304,7 @@ static const struct vkd3d_debug_option vkd3d_config_options[] =
-     {"defer_resource_destruction", VKD3D_CONFIG_FLAG_DEFER_RESOURCE_DESTRUCTION},
-     {"prefer_thin_uav_tiling", VKD3D_CONFIG_FLAG_PREFER_THIN_UAV_TILING},
-     {"no_nvx", VKD3D_CONFIG_FLAG_NO_NVX},
-+    {"force_native_fp16", VKD3D_CONFIG_FLAG_FORCE_NATIVE_FP16},
- };
+@@ -9533,7 +9533,8 @@ static void d3d12_device_caps_init_feature_options4(struct d3d12_device *device)
+      * If we cannot use SSBOs, we cannot use 16-bit raw buffers, which is a requirement for this feature. */
  
- static void vkd3d_config_flags_init_once(void)
-@@ -9317,11 +9318,16 @@ uint32_t d3d12_device_get_max_descriptor_heap_size(struct d3d12_device *device,
- 
- static bool d3d12_device_supports_16bit_shader_ops(struct d3d12_device *device)
- {
-+    /* Highball: VKD3D_CONFIG=force_native_fp16 drops the two float16 denorm requirements, which MoltenVK and
-+     * KosmicKrisp on Apple GPUs do not report, so games that use native 16-bit operations without checking
-+     * Native16BitShaderOpsSupported keep those pipelines. */
-+    bool relax_denorms = !!(vkd3d_config_flags & VKD3D_CONFIG_FLAG_FORCE_NATIVE_FP16);
-+
-     return device->device_info.vulkan_1_2_features.shaderFloat16 &&
-             device->device_info.features2.features.shaderInt16 &&
-             device->device_info.vulkan_1_1_features.uniformAndStorageBuffer16BitAccess &&
--            device->device_info.vulkan_1_2_properties.shaderDenormPreserveFloat16 &&
--            device->device_info.vulkan_1_2_properties.denormBehaviorIndependence != VK_SHADER_FLOAT_CONTROLS_INDEPENDENCE_NONE &&
-+            (relax_denorms || device->device_info.vulkan_1_2_properties.shaderDenormPreserveFloat16) &&
-+            (relax_denorms || device->device_info.vulkan_1_2_properties.denormBehaviorIndependence != VK_SHADER_FLOAT_CONTROLS_INDEPENDENCE_NONE) &&
-             device->device_info.properties2.properties.limits.minStorageBufferOffsetAlignment <= 16;
+     /* FP16 and FP64 must preserve denorms. Only FP32 can change, so we can accept both 32_BIT_INDEPENDENCY_ONLY and ALL. */
+-    options4->Native16BitShaderOpsSupported = d3d12_device_supports_16bit_shader_ops(device, false);
++    options4->Native16BitShaderOpsSupported = d3d12_device_supports_16bit_shader_ops(device,
++            VKD3D_CONFIG_FLAG_IS_SET(FORCE_NATIVE_FP16));
  }
  
--- 
-2.54.0 (Apple Git-157)
-
+ static void d3d12_device_caps_init_feature_options5(struct d3d12_device *device)
+diff --git a/include/private/config_flags.h b/include/private/config_flags.h
+index a5768a3..361c54d 100644
+--- a/include/private/config_flags.h
++++ b/include/private/config_flags.h
+@@ -31,7 +31,7 @@ struct vkd3d_config_flags_bitfield
+ 	 * we may end up with stray uninitialized bits which can subtly break bitwise operations later.
+ 	 * Adding more configs will cause the static assert below to fail,
+ 	 * which indicates the need to subtract a reserved bit. */
+-	uint32_t reserved0 : 20;
++	uint32_t reserved0 : 19;
+ };
+ 
+ STATIC_ASSERT(sizeof(struct vkd3d_config_flags_bitfield) == 12);

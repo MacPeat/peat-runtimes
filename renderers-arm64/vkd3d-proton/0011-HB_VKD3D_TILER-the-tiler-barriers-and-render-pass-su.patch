@@ -14,14 +14,11 @@ Store", RESUMING+End) became empty Metal render passes: 46% of all render encode
 with it, =1 played slightly better than =2 to the player, at the same render encoder rate (7,400 vs 7,300 a second);
 there is no frame time measurement against unset. Kept as a switch, off by default.
 ---
- libs/vkd3d/device.c | 13 +++++++++++++
- 1 file changed, 13 insertions(+)
-
-diff --git a/libs/vkd3d/device.c b/libs/vkd3d/device.c
-index dfb412f8..3049d7e8 100644
---- a/libs/vkd3d/device.c
-+++ b/libs/vkd3d/device.c
-@@ -3842,6 +3842,19 @@ static void d3d12_device_init_workarounds(struct d3d12_device *device)
+diff --git a/libs/vkd3d/device_workarounds.c b/libs/vkd3d/device_workarounds.c
+index 1f6c63b..ea26857 100644
+--- a/libs/vkd3d/device_workarounds.c
++++ b/libs/vkd3d/device_workarounds.c
+@@ -792,6 +792,19 @@ void d3d12_device_init_workarounds(struct d3d12_device *device)
              break;
      }
  
@@ -41,6 +38,3 @@ index dfb412f8..3049d7e8 100644
      /* For testing purposes, allow us to exercise all code paths on all GPUs. */
      if (vkd3d_debug_control_get_behavior_flags() & VKD3D_DEBUG_CONTROL_BEHAVIOR_ENABLE_TILER_SYNC)
          device->workarounds.tiler_renderpass_barriers = true;
--- 
-2.54.0 (Apple Git-157)
-

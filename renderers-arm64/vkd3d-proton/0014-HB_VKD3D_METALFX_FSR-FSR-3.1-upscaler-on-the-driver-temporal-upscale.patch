@@ -45,7 +45,7 @@ Upstream: not sent.
 
 diff --git a/include/private/vkd3d_hb_upscale.h b/include/private/vkd3d_hb_upscale.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..186be6c1768e9279f5aa7c1ac32797232205986d
+index 0000000..186be6c
 --- /dev/null
 +++ b/include/private/vkd3d_hb_upscale.h
 @@ -0,0 +1,55 @@
@@ -105,10 +105,10 @@ index 0000000000000000000000000000000000000000..186be6c1768e9279f5aa7c1ac3279723
 +
 +#endif /* __VKD3D_HB_UPSCALE_H */
 diff --git a/libs/vkd3d/command.c b/libs/vkd3d/command.c
-index 84976e6af3949c0b5949029e011550379d27211d..57ff3b8b8c237c8a758520acccd089d4b2d43eb3 100644
+index c97af6a..2781a03 100644
 --- a/libs/vkd3d/command.c
 +++ b/libs/vkd3d/command.c
-@@ -7215,6 +7215,8 @@ static void d3d12_command_list_reset_state(struct d3d12_command_list *list,
+@@ -7240,6 +7240,8 @@ static void d3d12_command_list_reset_state(struct d3d12_command_list *list,
  {
      d3d12_command_list_reset_api_state(list, initial_pipeline_state);
      d3d12_command_list_reset_internal_state(list);
@@ -117,7 +117,7 @@ index 84976e6af3949c0b5949029e011550379d27211d..57ff3b8b8c237c8a758520acccd089d4
  }
  
  void d3d12_command_list_invalidate_all_state(struct d3d12_command_list *list)
-@@ -9148,6 +9150,350 @@ static void d3d12_command_list_check_compute_barrier(struct d3d12_command_list *
+@@ -9384,6 +9386,350 @@ static void d3d12_command_list_check_compute_barrier(struct d3d12_command_list *
              list->device, list->cmd.vk_command_buffer);
  }
  
@@ -134,7 +134,7 @@ index 84976e6af3949c0b5949029e011550379d27211d..57ff3b8b8c237c8a758520acccd089d4
 +    VkImageBlit2 region;
 +
 +    d3d12_command_list_end_current_render_pass(list, false);
-+    d3d12_command_list_end_transfer_batch(list);
++    d3d12_command_list_end_transfer_batch(list, true);
 +
 +    memset(&barrier, 0, sizeof(barrier));
 +    barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
@@ -468,7 +468,7 @@ index 84976e6af3949c0b5949029e011550379d27211d..57ff3b8b8c237c8a758520acccd089d4
  static void STDMETHODCALLTYPE d3d12_command_list_Dispatch(d3d12_command_list_iface *iface,
          UINT x, UINT y, UINT z)
  {
-@@ -9158,6 +9504,9 @@ static void STDMETHODCALLTYPE d3d12_command_list_Dispatch(d3d12_command_list_ifa
+@@ -9394,6 +9740,9 @@ static void STDMETHODCALLTYPE d3d12_command_list_Dispatch(d3d12_command_list_ifa
  
      TRACE("iface %p, x %u, y %u, z %u.\n", iface, x, y, z);
  
@@ -478,7 +478,7 @@ index 84976e6af3949c0b5949029e011550379d27211d..57ff3b8b8c237c8a758520acccd089d4
      d3d12_command_list_check_render_pass_validation(list, "Dispatch called within a render pass.\n", true);
      d3d12_command_list_flush_dgc_batch(list);
  
-@@ -13554,6 +13903,7 @@ static void STDMETHODCALLTYPE d3d12_command_list_SetComputeRootSignature(d3d12_c
+@@ -14640,6 +14989,7 @@ static void STDMETHODCALLTYPE d3d12_command_list_SetComputeRootSignature(d3d12_c
  
      TRACE("iface %p, root_signature %p.\n", iface, root_signature);
  
@@ -486,7 +486,7 @@ index 84976e6af3949c0b5949029e011550379d27211d..57ff3b8b8c237c8a758520acccd089d4
      d3d12_command_list_set_root_signature(list, &list->compute_bindings,
              impl_from_ID3D12RootSignature(root_signature));
  
-@@ -13909,6 +14259,8 @@ static void STDMETHODCALLTYPE d3d12_command_list_SetComputeRootConstantBufferVie
+@@ -15010,6 +15360,8 @@ static void STDMETHODCALLTYPE d3d12_command_list_SetComputeRootConstantBufferVie
      TRACE("iface %p, root_parameter_index %u, address %#"PRIx64".\n",
              iface, root_parameter_index, address);
  
@@ -496,10 +496,10 @@ index 84976e6af3949c0b5949029e011550379d27211d..57ff3b8b8c237c8a758520acccd089d4
              root_parameter_index, address);
  }
 diff --git a/libs/vkd3d/device.c b/libs/vkd3d/device.c
-index dfb412f86b0859874aadf98f60a40c3f6fad582e..0c7a1b8babd8ce9f1fbba489b3f9e880cd76ccbc 100644
+index c7bd849..d7bd0a8 100644
 --- a/libs/vkd3d/device.c
 +++ b/libs/vkd3d/device.c
-@@ -3982,6 +3982,8 @@ static HRESULT vkd3d_create_vk_device(struct d3d12_device *device,
+@@ -3299,6 +3299,8 @@ static HRESULT vkd3d_create_vk_device(struct d3d12_device *device,
              user_extension_supported);
  
      vkd3d_physical_device_info_init(&device->device_info, device);
@@ -509,22 +509,22 @@ index dfb412f86b0859874aadf98f60a40c3f6fad582e..0c7a1b8babd8ce9f1fbba489b3f9e880
  
      if (FAILED(hr = vkd3d_init_device_caps(device, create_info, &device->device_info)))
 diff --git a/libs/vkd3d/resource.c b/libs/vkd3d/resource.c
-index b52a038f1f337021ef2638372fb64bdf01612f4b..3f6b64c4910c4e1ba8b1e9a03a8ed4d96c3813a1 100644
+index 3e1c1da..e8796ec 100644
 --- a/libs/vkd3d/resource.c
 +++ b/libs/vkd3d/resource.c
-@@ -5599,6 +5599,7 @@ bool vkd3d_create_texture_view(struct d3d12_device *device, const struct vkd3d_t
+@@ -5808,6 +5808,7 @@ bool vkd3d_create_texture_view(struct d3d12_device *device, const struct vkd3d_t
  
      object->vk_image_view = vk_view;
-     object->format = format;
+     object->format = desc->format;
 +    object->hb_vk_image = desc->image;
      object->info.texture.vk_view_type = desc->view_type;
      object->info.texture.aspect_mask = desc->aspect_mask;
      object->info.texture.miplevel_idx = desc->miplevel_idx;
 diff --git a/libs/vkd3d/state.c b/libs/vkd3d/state.c
-index c5ae9100537df5cfd51cb21bc8177bd7f73b7f31..71587603cda34e17d3d903618fc57f7d172b282f 100644
+index 2baa687..8099dac 100644
 --- a/libs/vkd3d/state.c
 +++ b/libs/vkd3d/state.c
-@@ -3264,6 +3264,215 @@ static HRESULT vkd3d_create_compute_pipeline(struct d3d12_pipeline_state *state,
+@@ -3722,6 +3722,215 @@ static HRESULT vkd3d_create_compute_pipeline(struct d3d12_pipeline_state *state,
      return S_OK;
  }
  
@@ -740,7 +740,7 @@ index c5ae9100537df5cfd51cb21bc8177bd7f73b7f31..71587603cda34e17d3d903618fc57f7d
  static HRESULT d3d12_pipeline_state_init_compute(struct d3d12_pipeline_state *state,
          struct d3d12_device *device, const struct d3d12_pipeline_state_desc *desc,
          const struct d3d12_cached_pipeline_state *cached_pso)
-@@ -3290,6 +3499,8 @@ static HRESULT d3d12_pipeline_state_init_compute(struct d3d12_pipeline_state *st
+@@ -3748,6 +3957,8 @@ static HRESULT d3d12_pipeline_state_init_compute(struct d3d12_pipeline_state *st
          return hr;
      }
  
@@ -750,7 +750,7 @@ index c5ae9100537df5cfd51cb21bc8177bd7f73b7f31..71587603cda34e17d3d903618fc57f7d
      {
          VK_CALL(vkDestroyPipeline(device->vk_device, state->compute.vk_pipeline, NULL));
 diff --git a/libs/vkd3d/vkd3d_private.h b/libs/vkd3d/vkd3d_private.h
-index 121dd86a43339509673ac947e41e7a63f76de3d6..0868ad2e3c9b460d41b04010dce7df65eebe3bb8 100644
+index f4e7cfc..b38f476 100644
 --- a/libs/vkd3d/vkd3d_private.h
 +++ b/libs/vkd3d/vkd3d_private.h
 @@ -32,6 +32,7 @@
@@ -761,15 +761,15 @@ index 121dd86a43339509673ac947e41e7a63f76de3d6..0868ad2e3c9b460d41b04010dce7df65
  #include "vkd3d_shader.h"
  #include "vkd3d_threads.h"
  #include "vkd3d_platform.h"
-@@ -1296,6 +1297,7 @@ struct vkd3d_view
-         VkMicromapEXT vk_micromap;
+@@ -1351,6 +1352,7 @@ struct vkd3d_view
+         VkAccelerationStructureKHR vk_acceleration_structure;
      };
      const struct vkd3d_format *format;
 +    VkImage hb_vk_image; /* Highball: the image of a texture view (HB_VKD3D_METALFX_FSR) */
      union
      {
          struct
-@@ -2268,6 +2270,15 @@ struct vkd3d_pipeline_cache_compatibility
+@@ -2414,6 +2416,15 @@ struct vkd3d_pipeline_cache_compatibility
  };
  
  /* ID3D12PipelineState */
@@ -785,7 +785,7 @@ index 121dd86a43339509673ac947e41e7a63f76de3d6..0868ad2e3c9b460d41b04010dce7df65
  struct d3d12_pipeline_state
  {
      ID3D12PipelineState ID3D12PipelineState_iface;
-@@ -2290,6 +2301,7 @@ struct d3d12_pipeline_state
+@@ -2436,6 +2447,7 @@ struct d3d12_pipeline_state
      bool root_signature_compat_hash_is_dxbc_derived;
      bool pso_is_loaded_from_cached_blob;
      bool pso_is_fully_dynamic;
@@ -793,7 +793,7 @@ index 121dd86a43339509673ac947e41e7a63f76de3d6..0868ad2e3c9b460d41b04010dce7df65
  
      struct vkd3d_private_store private_store;
      struct d3d_destruction_notifier destruction_notifier;
-@@ -3201,6 +3213,16 @@ struct d3d12_command_list
+@@ -3453,6 +3465,16 @@ struct d3d12_command_list
      d3d12_command_list_vkd3d_ext_iface ID3D12GraphicsCommandListExt_iface;
      LONG refcount;
  
@@ -810,7 +810,7 @@ index 121dd86a43339509673ac947e41e7a63f76de3d6..0868ad2e3c9b460d41b04010dce7df65
      D3D12_COMMAND_LIST_TYPE type;
      VkQueueFlags vk_queue_flags;
  
-@@ -5528,6 +5550,7 @@ void vkd3d_null_resources_cleanup(struct d3d12_device *device);
+@@ -5899,6 +5921,7 @@ void vkd3d_null_resources_cleanup(struct d3d12_device *device);
  struct d3d12_device
  {
      d3d12_device_iface ID3D12Device_iface;
