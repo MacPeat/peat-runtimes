@@ -54,7 +54,7 @@ def refresh(ref, root=ROOT):
         raise ValueError("Start from a stable recipe")
     tag = "v" + old_version.split("-")[0]
     rows = [line.split("\t") for line in sources.read_text().splitlines()]
-    if [r[0] for r in rows] != ["dxmt", "nvapi", "directx", "llvm", "wine"]:
+    if [r[0] for r in rows] != ["dxmt", "nvapi", "directx", "llvm", "llvm-darwin", "wine"]:
         raise ValueError("Unexpected source list")
     pinned = commit(rows[0][1].split("/")[-1])
 

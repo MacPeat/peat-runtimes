@@ -265,13 +265,13 @@ jobs:
               subprocess.run(["codesign", "-f", "-s", "-", d], check=True, stderr=subprocess.DEVNULL)
           left = [ref for leaf in seen for ref, path in deps(os.path.join(dest, leaf))]
           assert not left, left
-          for leaf in seen:
-              r = subprocess.run(["python3", "-c", "import ctypes,sys; ctypes.CDLL(sys.argv[1])", os.path.join(dest, leaf)], capture_output=True, text=True)
-              assert r.returncode == 0, "engine/lib/%s does not load: %s" % (leaf, r.stderr.strip()[-300:])
+          # sdl2-compat can open SDL3 in its constructor. Supply the same link as
+          # the installed engine before even the first load, or a dialog can block CI.
           os.symlink("libSDL3.0.dylib", os.path.join(dest, "libSDL3.dylib"))
-          # Loading is not enough: sdl2-compat finds SDL3 in its constructor, and a missing SDL3 only
-          # shows when it is used. SDL_Init(0) through it must succeed, with a timeout in case its
-          # error dialog waits for an answer.
+          for leaf in seen:
+              r = subprocess.run(["python3", "-c", "import ctypes,sys; ctypes.CDLL(sys.argv[1])", os.path.join(dest, leaf)], capture_output=True, text=True, timeout=120)
+              assert r.returncode == 0, "engine/lib/%s does not load: %s" % (leaf, r.stderr.strip()[-300:])
+          # Also check that the packaged SDL2 can initialize through SDL3.
           check = ("import ctypes,sys; s=ctypes.CDLL(sys.argv[1]); s.SDL_GetError.restype=ctypes.c_char_p; "
                    "r=s.SDL_Init(0); sys.exit('SDL_Init failed: %s' % s.SDL_GetError().decode()) if r else s.SDL_Quit()")
           r = subprocess.run(["python3", "-c", check, os.path.join(dest, names[3])], capture_output=True, text=True, timeout=120)
