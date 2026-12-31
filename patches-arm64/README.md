@@ -4,12 +4,33 @@ Applied in lexical order on top of upstream Wine 11.23 (`inputs-arm64.json`) by 
 x86-64 and x86 code ([`fex/`](../fex/)), vkd3d-proton and DXVK draw Direct3D 12, 11 and 10 through MoltenVK
 ([`renderers-arm64/`](../renderers-arm64/), [`moltenvk-arm64/`](../moltenvk-arm64/)). DXMT is not shipped on this
 line yet: `0066` adds the Mac driver's Metal glue it needs (`macdrv_functions`), the engine does not bundle it.
+Patch `0068` completes that table for D3DMetal using a [local GPTK copy](../renderers-arm64/d3dmetal-gptk/).
+
+The Wine 11.23 port includes the [Highball ARM64 series through e41ead0](https://github.com/gauthierpiarrette/highball-engine/tree/e41ead0b3f99e7f829b7f33da8d1d52a95459653/patches-arm64).
+It uses Wine’s current Metal device types and preserves the single signal-handler exit in `0069`.
+Peat-specific loader changes start at `9001` so they can coexist with upstream series numbers.
 
 The numbers do not match the Intel line's. This series started on 2026-10-05, when `patches/` ended at 0016, with
 0003 (the same file as the Intel line's 0003) and its own 0018 and 0019, and later patches took the next free number
 on either line. Since then the Intel line has used 0017 to 0025 for other patches. Two arm64 patches are ports of
 Intel ones under new numbers (0034 is the Intel line's 0019, 0035 its 0006), and two fix the same thing as an Intel
 patch in a different way (0031 and the Intel 0007, 0039 and the Intel 0018).
+
+## Peat verification on Wine 11.23
+
+The 47 patches applied in order with zero fuzz. Peat’s signed loader booted fresh
+prefixes with FEX 2610 and 2612.1. On both builds, the 21 `msync-pingpong` checks
+and two `msync-thread-exit` checks passed with `WINEMSYNC=1` and `WINEMSYNC=0`.
+
+The [suspend probe](../tests/arm64ec-suspend/suspend-in-host-code.c) used D3DMetal 4.0 beta 4.
+Each run lasted six seconds. The `set` runs wrote the unchanged thread context back after reading it.
+
+| FEX | Mode | Frames | Suspensions | Contexts set |
+|---|---|---:|---:|---:|
+| 2610 | Read | 656 | 3,785 | 0 |
+| 2610 | Set | 704 | 3,674 | 3,674 |
+| 2612.1 | Read | 703 | 3,849 | 0 |
+| 2612.1 | Set | 705 | 3,638 | 3,638 |
 
 ## At a glance
 
@@ -50,6 +71,11 @@ Kinds are explained in the [top-level README](../README.md#patches-at-a-glance).
 | `0065` ntdll-server-msync-on-the-arm64-line | The arm64 line had no msync, so a bottle's msync setting did nothing and every wait went to wineserver; Forza Horizon 6 showed Low Streaming Bandwidth above 200 km/h. | every arm64 bottle in practice (msync is Highball's default sync; WINEMSYNC=1) | macOS | CrossOver 26.3.0's msync (Marc-Aurel Zent, LGPL-2.1 or later, the tarball in `inputs.json`), ported to inproc sync; server protocol 963 |
 | `0066` winemac-macdrv-functions-for-dxmt | winemac.so did not export `macdrv_functions`, so DXMT could not create its Metal view and every swapchain failed. | DXMT on this line | Highball | the table CrossOver's tree exports, written for 11.18; not for WineHQ |
 | `0067` server-tcp-table-state-change | wineserver ended on an assertion when a TCP socket changed state during a connection table query, taking the whole prefix with it. | programs that read the TCP table while connecting (Steam at start) | general | not sent; the Intel line's 0047 |
+| `0068` winemac-macdrv-functions-for-d3dmetal | Apple's D3DMetal reads CrossOver's full 24-entry `macdrv_functions` table; with only `0066`'s 10 entries a window swapchain on D3DMetal jumped to address 0. | D3DMetal (GPTK 4.0b4) on this line, under FEX | Highball | the rest of CrossOver's table, written for 11.18; not for WineHQ |
+| `0069` ntdll-arm64ec-suspend-resumes-host-code | A thread suspended while a PE module had it in macOS code (D3DMetal calling Metal) was resumed in the emulator at that address, which ended in a page fault on execute in the dyld shared cache; Forza Horizon 6 on D3DMetal crashed this way at world load. | ARM64EC PE modules that call host code directly (D3DMetal), with a program that suspends threads | macOS | not sent |
+| `0070` msync-unregister-early-return | The wineserver could grow until memory ran out, flooding the log with msync warnings, because waits that returned early left their registration behind. | My Summer Car on the Intel line (highball#224), any program that waits on several objects in a loop | general | not sent; the Intel line's 0014 |
+| `0071` msync-waitall-abandoned-mutex | WaitAll on a set holding an abandoned mutex spun on one core forever and ignored its timeout. | any program that waits on all of several objects, one of them a mutex whose owner exited | general | not sent; the Intel line's 0055 |
+| `9001` ntdll-use-the-Peat-loader-x18-ABI | Switching the x18 ABI during startup traps before wineboot runs. | Peat’s signed loader and the development loader | macOS | Peat-specific, reserved above Highball’s patch numbers |
 
 ## Details
 
@@ -108,7 +134,7 @@ exception instead of dying with an illegal instruction, and guard pages fault.
   Wine 11.23 selects its own `wine.app` on macOS. Installed Peat engines use the
   `wine` link beside `ntdll.so` so every process starts through Peat's signed helper.
 
-- `0068-ntdll-use-the-Peat-loader-x18-ABI.patch` keeps the x18 convention used by the
+- `9001-ntdll-use-the-Peat-loader-x18-ABI.patch` keeps the x18 convention used by the
   signed helper and the development loader. Both set the SDK compatibility field
   to 11.0. Calling the newer ABI switch with that loader traps before Wine can
   initialize a prefix. Revisit this patch when updating the loaders' SDK fields.
@@ -514,3 +540,87 @@ the host kernel, so with a state filter the two passes can disagree; one extra m
 without `0067` it died with `Assertion failed: (info->count), function enum_tcp_connections` within the first five
 seconds; with it the full 45 s run finished with no failed query. When fewer sockets match in the second pass the reply
 now reports only the entries it filled, and the unused tail is zeroed instead of reaching the client uninitialized.
+
+### macdrv_functions for D3DMetal (0068)
+
+Apple's D3DMetal (Game Porting Toolkit 4.0b4, the ARM64X build in `redist/lib`) finds `macdrv_functions` with
+`dlsym(RTLD_DEFAULT, ...)` and uses all 24 entries of CrossOver's table (192 bytes), not only the 10 DXMT reads. With
+`0066` alone, offscreen D3D12 work runs, but a program that creates a swapchain for a window ends in a page fault on
+execute at address 0 (a call through an entry the table does not have). `0068` fills the table: entry 0 is a no-op,
+entry 9 runs a block on the Cocoa main thread, entries 10-14 are the `Reg*A` calls done with `NtOpenKeyEx`,
+`NtCreateKey`, `NtQueryValueKey` and `NtSetValueKey`, entries 15-23 the user32 calls D3DMetal makes (monitors, window
+rects and styles, system metrics) through their `NtUser*` calls. `RegCreateKeyExA` creates missing parents with
+`reg_create_key`, since `NtCreateKey` does not. `macdrv_functions_count` (24) is exported next to the table, so a
+script can tell it from `0066`'s ten entries under the same name.
+`get_win_data` now returns CrossOver's 120-byte struct; its first four fields are the ones DXMT reads and keep their
+places.
+
+Tested on an M5 Max, macOS 27.2, 2026-12-14, with `winemac.so` built from the first version of this change (before the
+`RegCreateKeyExA` parent key fallback and the `macdrv_functions_count` marker, which were read, not run) on the 11.23 port of the series
+(`arm64-kk-wine11.23-r1`); on 11.18 the patch applies after `0066` and its files compile, the full 11.18 build is CI's:
+
+- D3DMetal: `renderers-arm64/d3dmetal-gptk/install-into-engine.sh` into a copy of the `arm64-kk-wine11.23-r1` engine
+  (its own FEX), `tests/dxmt-metalview/d3d11win.c` built for x86-64: device and swapchain created on D3DMetal's adapter,
+  626 frames presented in 5 s, none failed; with the r1 release's `winemac.so` (`0066` only) the same run ended in
+  "page fault on execute access to 0000000000000000". A D3D12 rendering probe (x86-64, offscreen) passed with both.
+- DXMT, to check `0066` still works: the same engine with DXMT's `aarch64-windows` and `winemetal.so` in place, a
+  D3D11 swapchain program for arm64 presented 120 frames without a failure with this `winemac.so` and with the r1
+  release's.
+
+The engine does not ship D3DMetal, and the patch does not need it: Apple's files come from the user's own GPTK copy.
+`install-into-engine.sh` puts them into an engine. Three things the bring-up showed:
+
+- D3DMetal's Unix side ships as one `libd3dshared.dylib` with `d3d12.so`, `dxgi.so`, `d3d11.so` and the others as
+  symlinks to it. They must stay symlinks: as copies each is its own image with its own state, and `d3d12` then
+  misses the Win32 table `dxgi` set up (a jump to 0), DLSS finds no device (`0xBAD00004`) and GPU fences time out.
+- The files go into the engine's `lib/wine`, not a `WINEDLLPATH` folder: Wine searches its own folders first, so its
+  own `d3d12` (Wine's, on vkd3d) would load. `WINEDLLPATH_PREPEND` comes before both: a bottle on Highball's vkd3d
+  or DXVK renderer still loads vkd3d-proton or DXVK from that overlay, not D3DMetal.
+- An x86-64 process on ARM64EC Wine finds a builtin DLL only through a `system32` placeholder, so the script copies
+  `nvngx.dll` (D3DMetal's DLSS-on-MetalFX) into a prefix when given one. DLSS still reports itself unavailable
+  (`0xBAD00004`) in the game tried; D3DMetal's own upscaler support was not looked at further. The
+  script does not install `nvapi64.dll` or set `D3DM_ENABLE_METALFX=1` with `nvapi64,nvngx=n,b`, which Highball's own
+  D3DMetal DLSS path does; whether that is the reason was not tested.
+
+### Suspending a thread in host code (0069)
+
+D3DMetal's ARM64EC code calls Metal itself, so a thread can be inside macOS code (for example waiting in the kernel
+while Metal compiles a pipeline) with no syscall frame and with a pc outside the ARM64EC code map. When another thread
+suspends it, `usr1_handler` saves that pc and, on resume, `restore_context` treats every pc outside the map as x64
+code and resumes the thread in the emulator. The emulator then runs macOS code as x86-64: "page fault on execute
+access" at an address in the dyld shared cache (`kevent_id+8` in Forza Horizon 6's minidump, under
+`_dispatch_sync_f_slow` in `MTLCompilerScheduler::buildRequest`). `0069` resumes such a thread natively when it was not
+in the emulator (`InSimulation` 0) and its pc did not change while it was suspended. A context written back with the
+same Rip went through the x64 view, where `context_x64_to_arm` drops X13, X14, X23, X24, X28 and V16-V31 and
+round-trips `Cpsr`, `Fpcr` and `Fpsr` through EFlags and MXCSR, so the thread keeps its own values of those; a context
+with a new pc is restored as before.
+
+A thread suspended in ARM64EC code that host code called back (a block run by `dispatch_sync`, for example) still takes
+the old path. A set with an unchanged pc then leaves X23 and X24 zeroed and the marker in X28, which the host frames
+below it see once the ARM64EC code returns. That was already the case before `0069`.
+
+Tested on an M5 Max, macOS 27.3, 2026-12-26, with `ntdll.so` and `winemac.so` built from the pinned Wine 11.18 source
+with all 48 `patches-arm64/` patches applied in order (dropped into a copy of `arm64-kk-wine11.18-r5` with D3DMetal
+4.0b4 installed by `renderers-arm64/d3dmetal-gptk/install-into-engine.sh`, reduced configure line, not CI's):
+
+- `tests/arm64ec-suspend/suspend-in-host-code.c` (x86-64), 10 s runs: with the stock `arm64-kk-wine11.18-r5` `ntdll.so`
+  (before `0069`) the run ended immediately in "Unhandled page fault on execute access to `000000019547C7B0`". With
+  `0069`, two plain 10 s runs finished cleanly (809 frames / 6,258 suspensions, 6,247 with rip outside any module;
+  1,184 frames / 6,480 suspensions, 6,471 outside any module; 0 faults).
+- The same test with `set` (Get, then Set of the unchanged `CONTEXT_FULL`), 10 s runs: without the kept registers
+  (measured 2026-12-26 on 11.23) the process died after the first few sets. With this version on 11.18, two 10 s `set`
+  runs finished cleanly (1,808 frames / 5,782 suspensions, 5,776 outside any module, 5,782 contexts set; 1,182 frames /
+  6,288 suspensions, 6,276 outside any module, 6,288 contexts set; 0 faults).
+- Earlier on 11.23 (`arm64-kk-wine11.23-r1` with D3DMetal, macOS 27.2, 2026-12-14), with the first version of `0069`,
+  which did not yet keep X13, X14, X23, X24, X28, V16-V31, `Cpsr`, `Fpcr` and `Fpsr`: Forza Horizon 6 on D3DMetal
+  crashed (FHE21) at world load twice in the same place before `0069`, and with that first version the game loaded and
+  played. This version has not been run with the game.
+
+### msync fixes from the Intel line (0070, 0071)
+
+`0065` took CrossOver 26.3.0's msync as published, so the fixes the Intel line made to the same files were missing here.
+`0070` is the Intel line's `0014` with its hunks at the same lines (0065's `msync.c` and `server/msync.c` are byte
+identical to the source 0014 was written against): a multi-object wait that returns early takes its registration back,
+and the server unregisters every object before the signaled one. `0071` is the Intel line's `0055`: WaitAll treats an
+abandoned mutex as free in its first loop too, where it used to spin forever. The CI build from 8020328 (engine-arm64-wine-11.18-20261225T161445Z-msync-waitall, M1 Pro, macOS 27.0, 2026-12-25, started through Highball's signed loader) passes `tests/x64-fidelity/msync-pingpong.c` 21/21 with WINEMSYNC=1 and with WINEMSYNC=0. The Intel line's `0005` (a yield after an
+auto-reset event's 0 to 1 set) is not ported, since it changes thread scheduling and has not been measured on this line.

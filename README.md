@@ -67,7 +67,8 @@ Simulator 2024), and to nothing else.
 
 ## Patches at a glance
 
-159 patches across six folders. Each folder's README starts with a table, one line per
+The [Intel](inputs.json) and [ARM64](inputs-arm64.json) build inputs pin the source revisions.
+Each folder's README starts with a table, one line per
 patch: what it fixes, the game or program that needed it, what kind of change it is, and where it
 stands upstream. The paragraphs under each table give the details and the measurements.
 
@@ -75,8 +76,8 @@ stands upstream. The paragraphs under each table give the details and the measur
 |---|---|---|---|
 | [`patches/`](patches/) | 40 | CodeWeavers' CrossOver 26.3 Wine source | Intel (Wine 11, `x64-crossover26.3-r*`) |
 | [`x87sidecar/patches/`](x87sidecar/patches/) | 1 | x87sidecar at `052944f` | Intel (Wine 11 on Rosetta) |
-| [`patches-arm64/`](patches-arm64/) | 44 | WineHQ Wine 11.18 | arm64 |
-| [`fex/patches/`](fex/patches/) | 35 | FEX 2610 | arm64 |
+| [`patches-arm64/`](patches-arm64/) | [Wine series](patches-arm64/#at-a-glance) | WineHQ development release | arm64 |
+| [`fex/patches/`](fex/patches/) | 35 | [FEX source release](fex/) | arm64 |
 | [`moltenvk-arm64/`](moltenvk-arm64/) | 17 + 4 | MoltenVK 1.4.2 and the SPIRV-Cross it pins | arm64 |
 | [`renderers-arm64/`](renderers-arm64/) | 14 + 1 + 3 | vkd3d-proton 3.0.1, dxil-spirv and DXVK | arm64 |
 
@@ -180,8 +181,10 @@ vkd3d-proton and DXVK, built with their patches by
 Highball's vkd3d and DXVK modes load ([`renderers-arm64/`](renderers-arm64/)), on Vulkan through
 MoltenVK with Highball's patches, built by
 [`build-moltenvk-arm64.yml`](.github/workflows/build-moltenvk-arm64.yml)
-([`moltenvk-arm64/`](moltenvk-arm64/)). DXMT is not on this line: it needs the Mac driver's Metal glue
-that only CrossOver's tree has. The decision document and the measurements are in Highball's
+([`moltenvk-arm64/`](moltenvk-arm64/)). Patches 0066 and 0068 provide the Mac driver table for
+DXMT and D3DMetal. The engine archive includes neither renderer. The
+[GPTK helper](renderers-arm64/d3dmetal-gptk/install-into-engine.sh) uses a local copy of Apple's files.
+The decision document and the measurements are in Highball's
 `private/notes/rosetta-transition-plan.md`. The Intel line stays the default for every macOS up to 27.
 
 What an x86-64 program can observe about the CPU and the Windows exception and memory model is

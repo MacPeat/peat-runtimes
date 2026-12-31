@@ -5,7 +5,7 @@
     "size": 47026792,
     "sha256": "b3eeee8837383b3eefb65e5b95851a2568d1dc54702cb100207dd0082b1a227f",
     "subdir": "wine-11.23",
-    "note": "Upstream, not CrossOver: the CrossOver 26.3 tree is Wine 11.0 and fails to load kernel32 when built for arm64 (c0000045); the ARM64 fixes it lacks landed upstream during 2026. Switches to CrossOver 27's sources when CodeWeavers publishes them (its DXMT driver table is the one piece this build cannot have until then)."
+    "note": "WineHQ development release for ARM64EC. CrossOver 26.3 cannot load kernel32 on arm64 (c0000045). Patches 0066 and 0068 provide the macdrv_functions table for DXMT and D3DMetal."
   },
   "llvm-mingw": {
     "name": "llvm-mingw 20260922 (clang 23.1.2, ucrt, macOS universal)",
