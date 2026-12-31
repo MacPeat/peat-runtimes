@@ -1,6 +1,8 @@
---- /dev/fd/11	2026-10-04 16:50:44
-+++ wine-11.18/dlls/ntdll/unix/virtual.c	2026-10-04 16:47:16
-@@ -144,6 +144,7 @@
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index b2df50a..13d1f13 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -135,6 +135,7 @@ struct file_view
  #define VPROT_PLACEHOLDER      0x0400
  #define VPROT_FREE_PLACEHOLDER 0x0800
  
@@ -8,7 +10,7 @@
  /* Conversion from VPROT_* to Win32 flags */
  static const BYTE VIRTUAL_Win32Flags[16] =
  {
-@@ -266,11 +267,80 @@
+@@ -294,11 +295,80 @@ static inline BOOL is_write_exec_fault( const void *addr, BYTE vprot )
  }
  
  /* mmap() anonymous memory at a fixed address */
@@ -89,7 +91,7 @@
      return mmap( start, size, prot, MAP_PRIVATE | MAP_ANON | MAP_FIXED | flags, -1, 0 );
  }
  
-@@ -1835,6 +1905,9 @@
+@@ -1591,6 +1661,9 @@ static void unregister_view( struct file_view *view )
   */
  static void delete_view( struct file_view *view ) /* [in] View */
  {
@@ -97,9 +99,9 @@
 +    remove_jit_ranges( view->base, view->size );
 +#endif
      if (!(view->protect & VPROT_SYSTEM)) unmap_area( view->base, view->size );
-     set_page_vprot( view->base, view->size, 0 );
+     reset_page_vprot( view->base, view->size );
      if (view->protect & VPROT_ARM64EC) clear_arm64ec_range( view->base, view->size );
-@@ -1972,6 +2045,16 @@
+@@ -1732,6 +1805,16 @@ static NTSTATUS get_vprot_flags( DWORD protect, unsigned int *vprot, BOOL image
   */
  static inline int mprotect_exec( void *base, size_t size, int unix_prot )
  {
@@ -113,10 +115,10 @@
 +    }
 +    else remove_jit_ranges( base, size );                                   /* an explicit protection ends the W^X dance */
 +#endif
-     if (force_exec_prot && (unix_prot & PROT_READ) && !(unix_prot & PROT_EXEC))
-     {
-         TRACE( "forcing exec permission on %p-%p\n", base, (char *)base + size - 1 );
-@@ -2376,6 +2459,13 @@
+     if (write_exec_disallowed && (unix_prot & PROT_WRITE))
+         return mprotect( base, size, unix_prot & ~PROT_EXEC );
+ 
+@@ -2214,6 +2297,13 @@ static NTSTATUS map_file_into_view( struct file_view *view, int fd, size_t start
      if (map_addr + map_size >= (char *)view->base + view->size) host_size = map_size;
      else host_size = ROUND_SIZE( 0, map_size, host_page_mask );
  
@@ -130,11 +132,10 @@
      /* only try mmap if media is not removable (or if we require write access),
         and if alignment is correct */
      if ((!removable || (flags & MAP_SHARED)) && host_addr == map_addr && host_size == map_size)
-@@ -4699,6 +4789,30 @@
- 
+@@ -4556,6 +4646,30 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec,
      mutex_lock( &virtual_mutex );  /* no need for signal masking inside signal handler */
      vprot = get_host_page_vprot( page );
-+
+ 
 +#ifdef HB_JIT
 +    if (is_jit_addr( addr ) && (err == EXCEPTION_WRITE_FAULT || err == EXCEPTION_EXECUTE_FAULT))
 +    {
@@ -158,6 +159,7 @@
 +        }
 +    }
 +#endif
- 
- #ifdef __APPLE__
++
+ #if defined(__APPLE__) && defined(__x86_64__)
      /* Rosetta on Apple Silicon misreports certain write faults as read faults. */
+     if (err == EXCEPTION_READ_FAULT && (get_unix_prot( vprot ) & PROT_READ))

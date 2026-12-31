@@ -12,18 +12,11 @@ monitor_rect and refreshed from client_surface_update (new WM_MACDRV_UPDATE_REMO
 four 16-bit fields). Verified on an M4 (macOS 27.0, 2026-10-09): Steam's sign-in page and library render. Not handled
 yet: a child that moves to another toplevel, DPI changes.
 ---
- dlls/winemac.drv/cocoa_window.m | 81 +++++++++++++++++++++++++++++----
- dlls/winemac.drv/macdrv.h       |  3 ++
- dlls/winemac.drv/macdrv_cocoa.h |  9 ++--
- dlls/winemac.drv/vulkan.c       |  2 +
- dlls/winemac.drv/window.c       | 71 +++++++++++++++++++++++++----
- 5 files changed, 144 insertions(+), 22 deletions(-)
-
 diff --git a/dlls/winemac.drv/cocoa_window.m b/dlls/winemac.drv/cocoa_window.m
-index b472334..33acf81 100644
+index 3f2150b..ce78187 100644
 --- a/dlls/winemac.drv/cocoa_window.m
 +++ b/dlls/winemac.drv/cocoa_window.m
-@@ -265,6 +265,8 @@ - (void) wine_setBackingSize:(const int*)newBackingSize;
+@@ -275,6 +275,8 @@ - (void) wine_setBackingSize:(const int*)newBackingSize;
  
      - (WineMetalView*) newMetalViewWithDevice:(id<MTLDevice>)device;
      - (void) addCALayerHostViewWithContextId:(CAContextID)contextId;
@@ -32,7 +25,7 @@ index b472334..33acf81 100644
      - (void) removeCALayerHostView:(CAContextID)contextId;
  
  @end
-@@ -581,6 +583,12 @@ - (WineMetalView*) newMetalViewWithDevice:(id<MTLDevice>)device
+@@ -573,6 +575,12 @@ - (WineMetalView*) newMetalViewWithDevice:(id<MTLDevice>)device
      }
  
      - (void) addCALayerHostViewWithContextId:(CAContextID)contextId
@@ -45,7 +38,7 @@ index b472334..33acf81 100644
      {
          if (!_caLayerHosts)
              _caLayerHosts = [[NSMutableDictionary alloc] init];
-@@ -591,8 +599,17 @@ - (void) addCALayerHostViewWithContextId:(CAContextID)contextId
+@@ -583,8 +591,17 @@ - (void) addCALayerHostViewWithContextId:(CAContextID)contextId
          [host setContextId:contextId];
          host.magnificationFilter = kCAFilterNearest;
          host.contentsScale = retina_on ? 2.0 : 1.0;
@@ -65,7 +58,7 @@ index b472334..33acf81 100644
  
          [self.layer addSublayer:host];
          [_caLayerHosts setObject:host forKey:@(contextId)];
-@@ -600,6 +617,15 @@ - (void) addCALayerHostViewWithContextId:(CAContextID)contextId
+@@ -592,6 +609,15 @@ - (void) addCALayerHostViewWithContextId:(CAContextID)contextId
          [(WineWindow*)self.window windowDidDrawContent];
      }
  
@@ -81,7 +74,7 @@ index b472334..33acf81 100644
      - (void) removeCALayerHostView:(CAContextID)contextId
      {
          NSNumber* key = @(contextId);
-@@ -3687,6 +3713,7 @@ void macdrv_view_release_metal_view(WineMetalView *view)
+@@ -3610,6 +3636,7 @@ void macdrv_view_release_metal_view(WineMetalView *view)
  @protocol WineMetalSwapChain <NSObject>
  
  - (CAMetalLayer*) layer;
@@ -89,7 +82,7 @@ index b472334..33acf81 100644
  
  @end
  
-@@ -3727,6 +3754,10 @@ - (CAMetalLayer*) layer
+@@ -3650,6 +3677,10 @@ - (CAMetalLayer*) layer
      return (CAMetalLayer*)macdrv_view_get_metal_layer(metal_view);
  }
  
@@ -100,7 +93,7 @@ index b472334..33acf81 100644
  - (void) dealloc
  {
      if (metal_view) macdrv_view_release_metal_view(metal_view);
-@@ -3743,20 +3774,22 @@ @interface CAContextSwapChain : NSObject <WineMetalSwapChain>
+@@ -3666,20 +3697,22 @@ @interface CAContextSwapChain : NSObject <WineMetalSwapChain>
      CAMetalLayer* offscreen_layer;
      CAContext* remote_context;
      CAContextID context_id;
@@ -125,7 +118,7 @@ index b472334..33acf81 100644
      if (!(device = macdrv_create_metal_device()))
      {
          [self release];
-@@ -3795,10 +3828,20 @@ - (instancetype) initWithHwnd:(void*)newHwnd bounds:(CGRect)bounds
+@@ -3718,10 +3751,20 @@ - (instancetype) initWithHwnd:(void*)newHwnd bounds:(CGRect)bounds
          return nil;
      }
  
@@ -147,25 +140,30 @@ index b472334..33acf81 100644
  - (CAMetalLayer*) layer
  {
      return offscreen_layer;
-@@ -3828,9 +3871,14 @@ - (void) dealloc
-     return [[MetalViewSwapChain alloc] initWithView:view];
+@@ -3754,11 +3797,19 @@ - (void) dealloc
+ }
  }
  
 -id<WineMetalSwapChain> macdrv_create_offscreen_swapchain(void* hwnd, CGRect bounds)
 +id<WineMetalSwapChain> macdrv_create_offscreen_swapchain(void* hwnd, CGRect bounds, CGRect frame)
- {
--    return [[CAContextSwapChain alloc] initWithHwnd:hwnd bounds:bounds];
++{
++@autoreleasepool
++{
 +    return [[CAContextSwapChain alloc] initWithHwnd:hwnd bounds:bounds frame:frame];
++}
 +}
 +
 +void macdrv_swapchain_update_frame(id<WineMetalSwapChain> swapchain, CGRect bounds, CGRect frame)
-+{
+ {
+ @autoreleasepool
+ {
+-    return [[CAContextSwapChain alloc] initWithHwnd:hwnd bounds:bounds];
 +    [swapchain updateFrame:frame bounds:bounds];
  }
+ }
  
- CAMetalLayer *macdrv_swapchain_get_layer(id<WineMetalSwapChain> swapchain)
-@@ -3843,15 +3891,30 @@ void macdrv_destroy_swapchain(id<WineMetalSwapChain> swapchain)
-     [swapchain release];
+@@ -3778,15 +3829,30 @@ void macdrv_destroy_swapchain(id<WineMetalSwapChain> swapchain)
+ }
  }
  
 -void macdrv_window_create_ca_layer_host_view(WineWindow *window, unsigned int context_id)
@@ -198,39 +196,39 @@ index b472334..33acf81 100644
  }
  }
 diff --git a/dlls/winemac.drv/macdrv.h b/dlls/winemac.drv/macdrv.h
-index 5b77dd2..291b540 100644
+index 1854d1c..d397ddc 100644
 --- a/dlls/winemac.drv/macdrv.h
 +++ b/dlls/winemac.drv/macdrv.h
-@@ -96,6 +96,7 @@ static inline RECT rect_from_cgrect(CGRect cgrect)
-     WM_MACDRV_ACTIVATE_ON_FOLLOWING_FOCUS,
+@@ -137,6 +137,7 @@ enum macdrv_window_messages
      WM_MACDRV_CREATE_REMOTE_LAYER,
      WM_MACDRV_RELEASE_REMOTE_LAYER,
+     WM_MACDRV_INACTIVE_WINDOW_COMMAND,
 +    WM_MACDRV_UPDATE_REMOTE_LAYER,
  };
  
  struct macdrv_thread_data
-@@ -197,6 +198,8 @@ extern BOOL macdrv_SystemParametersInfo(UINT action, UINT int_param, void *ptr_p
+@@ -250,6 +251,8 @@ struct macdrv_client_surface
      struct client_surface   client;
      WineContentView        *cocoa_view;
-     id_WineMetalSwapChain   metal_swapchain;
+     WineMetalSwapChain_id   metal_swapchain;
 +    HWND                    remote_toplevel;    /* Highball: foreign toplevel hosting this child's layer */
 +    RECT                    remote_rect;
  };
  
  extern struct macdrv_client_surface *impl_from_client_surface(struct client_surface *client);
 diff --git a/dlls/winemac.drv/macdrv_cocoa.h b/dlls/winemac.drv/macdrv_cocoa.h
-index d232888..3d9de04 100644
+index 221b5fb..5b1e8bc 100644
 --- a/dlls/winemac.drv/macdrv_cocoa.h
 +++ b/dlls/winemac.drv/macdrv_cocoa.h
-@@ -537,12 +537,15 @@ extern void macdrv_order_cocoa_window(WineWindow *window, WineWindow *prev,
+@@ -494,12 +494,15 @@ extern WineMetalView *macdrv_view_create_metal_view(WineContentView *view, MTLDe
  extern CAMetalLayer *macdrv_view_get_metal_layer(WineMetalView *view);
  extern void macdrv_view_release_metal_view(WineMetalView *view);
- extern id_WineMetalSwapChain macdrv_create_view_swapchain(WineContentView *view);
--extern id_WineMetalSwapChain macdrv_create_offscreen_swapchain(void* hwnd, CGRect bounds);
-+extern id_WineMetalSwapChain macdrv_create_offscreen_swapchain(void* hwnd, CGRect bounds, CGRect frame);
-+extern void macdrv_swapchain_update_frame(id_WineMetalSwapChain swapchain, CGRect bounds, CGRect frame);
- extern CAMetalLayer *macdrv_swapchain_get_layer(id_WineMetalSwapChain swapchain);
- extern void macdrv_destroy_swapchain(id_WineMetalSwapChain swapchain);
+ extern WineMetalSwapChain_id macdrv_create_view_swapchain(WineContentView *view);
+-extern WineMetalSwapChain_id macdrv_create_offscreen_swapchain(void* hwnd, CGRect bounds);
++extern WineMetalSwapChain_id macdrv_create_offscreen_swapchain(void* hwnd, CGRect bounds, CGRect frame);
++extern void macdrv_swapchain_update_frame(WineMetalSwapChain_id swapchain, CGRect bounds, CGRect frame);
+ extern CAMetalLayer *macdrv_swapchain_get_layer(WineMetalSwapChain_id swapchain);
+ extern void macdrv_destroy_swapchain(WineMetalSwapChain_id swapchain);
 -extern void macdrv_window_create_ca_layer_host_view(WineWindow *window, unsigned int context_id);
 +extern void macdrv_window_create_ca_layer_host_view(WineWindow *window, unsigned int context_id, CGRect frame);
 +extern void macdrv_window_update_ca_layer_host_view(WineWindow *window, unsigned int context_id, CGRect frame);
@@ -242,10 +240,10 @@ index d232888..3d9de04 100644
  extern bool macdrv_get_view_backing_size(WineContentView *view, int backing_size[2]);
  extern void macdrv_set_view_backing_size(WineContentView *view, const int backing_size[2]);
 diff --git a/dlls/winemac.drv/vulkan.c b/dlls/winemac.drv/vulkan.c
-index 532f792..6e87d10 100644
+index 19515ee..4d8a2f4 100644
 --- a/dlls/winemac.drv/vulkan.c
 +++ b/dlls/winemac.drv/vulkan.c
-@@ -40,6 +40,8 @@ WINE_DEFAULT_DEBUG_CHANNEL(vulkan);
+@@ -34,6 +34,8 @@ WINE_DEFAULT_DEBUG_CHANNEL(vulkan);
  
  static const struct vulkan_driver_funcs macdrv_vulkan_driver_funcs;
  
@@ -255,10 +253,10 @@ index 532f792..6e87d10 100644
  {
      VkResult res;
 diff --git a/dlls/winemac.drv/window.c b/dlls/winemac.drv/window.c
-index 1f84d0f..60ee7ca 100644
+index 1aeeea8..e53c660 100644
 --- a/dlls/winemac.drv/window.c
 +++ b/dlls/winemac.drv/window.c
-@@ -1108,6 +1108,17 @@ static void macdrv_client_surface_update(struct client_surface *client)
+@@ -1118,6 +1118,17 @@ static void macdrv_client_surface_update(struct client_surface *client)
  
      TRACE("%s\n", debugstr_client_surface(client));
  
@@ -276,16 +274,7 @@ index 1f84d0f..60ee7ca 100644
      if (!(data = get_win_data(toplevel))) return;
      macdrv_set_view_frame(surface->cocoa_view, cgrect_from_rect(client->monitor_rect));
      macdrv_set_view_superview(surface->cocoa_view, toplevel == hwnd ? NULL : data->client_view, data->cocoa_window, NULL, NULL);
-@@ -1163,6 +1174,8 @@ struct client_surface *macdrv_CreateClientSurface(HWND hwnd, int pixel_format, B
-     return &surface->client;
- }
- 
-+
-+
- BOOL macdrv_client_surface_acquire_metal_swapchain(struct macdrv_client_surface *surface)
- {
-     HWND hwnd = surface->client.hwnd;
-@@ -1177,16 +1190,28 @@ BOOL macdrv_client_surface_acquire_metal_swapchain(struct macdrv_client_surface
+@@ -1187,16 +1198,28 @@ bool macdrv_client_surface_acquire_metal_swapchain(struct macdrv_client_surface
      }
      else
      {
@@ -302,13 +291,13 @@ index 1f84d0f..60ee7ca 100644
 +        if (toplevel == hwnd)
          {
 -            FIXME("Cross-process child window Metal swapchains are not implemented\n");
--            return FALSE;
-+            if (!NtUserGetClientRect(hwnd, &rect, NtUserGetWinMonitorDpi(hwnd, MDT_RAW_DPI))) return FALSE;
+-            return false;
++            if (!NtUserGetClientRect(hwnd, &rect, NtUserGetWinMonitorDpi(hwnd, MDT_RAW_DPI))) return false;
 +            bounds = cgrect_from_rect(rect);
 +            frame = CGRectNull;
          }
 -
--        if (!NtUserGetClientRect(hwnd, &rect, NtUserGetWinMonitorDpi(hwnd, MDT_RAW_DPI))) return FALSE;
+-        if (!NtUserGetClientRect(hwnd, &rect, NtUserGetWinMonitorDpi(hwnd, MDT_RAW_DPI))) return false;
 -        surface->metal_swapchain = macdrv_create_offscreen_swapchain(hwnd, cgrect_from_rect(rect));
 +        else
 +        {
@@ -321,7 +310,7 @@ index 1f84d0f..60ee7ca 100644
      }
  
      return surface->metal_swapchain != NULL;
-@@ -1533,6 +1558,19 @@ void macdrv_UpdateLayeredWindow(HWND hwnd, BYTE alpha, UINT flags)
+@@ -1543,6 +1566,19 @@ void macdrv_UpdateLayeredWindow(HWND hwnd, BYTE alpha, UINT flags)
  }
  
  
@@ -341,7 +330,7 @@ index 1f84d0f..60ee7ca 100644
  /**********************************************************************
   *              WindowMessage   (MACDRV.@)
   */
-@@ -1559,7 +1597,14 @@ LRESULT macdrv_WindowMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+@@ -1572,7 +1608,14 @@ LRESULT macdrv_WindowMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
          if ((data = get_win_data(hwnd)))
          {
              TRACE("WM_MACDRV_CREATE_REMOTE_LAYER context_id %u\n", (unsigned int)lp);
@@ -357,7 +346,7 @@ index 1f84d0f..60ee7ca 100644
              release_win_data(data);
          }
          return 0;
-@@ -1578,9 +1623,15 @@ LRESULT macdrv_WindowMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+@@ -1591,7 +1634,13 @@ LRESULT macdrv_WindowMessage(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
  }
  
  
@@ -373,8 +362,3 @@ index 1f84d0f..60ee7ca 100644
 -    NtUserPostMessage((HWND)hwnd_ptr, WM_MACDRV_CREATE_REMOTE_LAYER, 0, context_id);
 +    NtUserPostMessage((HWND)hwnd_ptr, WM_MACDRV_UPDATE_REMOTE_LAYER, pack_remote_frame(frame), context_id);
  }
- 
- 
--- 
-2.54.0 (Apple Git-157)
-

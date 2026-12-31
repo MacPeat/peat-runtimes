@@ -6,14 +6,11 @@ Subject: [PATCH 4/4] ntdll: route the ARM64EC x64 information hooks through
 
 __os_arm64x_get_x64_information and __os_arm64x_set_x64_information are how the CRT's _controlfp reads and sets MXCSR for x64 code, and how it reads the x87 control word. MXCSR's exception masks belong to the emulator (it arms the FPCR trap enables for x64 code only, native code must not trap), so they now come from and go to its GetX64Mxcsr and SetX64Mxcsr, while RC, FZ, DAZ and the status flags stay in FPCR and FPSR; without those exports the hooks behave as before. The x87 control word comes from GetX87State instead of a fixed 0x27f.
 ---
- dlls/ntdll/signal_arm64ec.c | 22 +++++++++++++++++++---
- 1 file changed, 19 insertions(+), 3 deletions(-)
-
 diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
-index ab95f38..f3ca72f 100644
+index 7b873bd..5f51b6f 100644
 --- a/dlls/ntdll/signal_arm64ec.c
 +++ b/dlls/ntdll/signal_arm64ec.c
-@@ -56,8 +56,11 @@ static void     (WINAPI *pResetToConsistentState)(EXCEPTION_RECORD*,CONTEXT*,ARM
+@@ -65,8 +65,11 @@ static void     (WINAPI *pResetToConsistentState)(EXCEPTION_RECORD*,CONTEXT*,ARM
  static NTSTATUS (WINAPI *pThreadInit)(void);
  static void     (WINAPI *pThreadTerm)(HANDLE,LONG);
  static void     (WINAPI *pUpdateProcessorInformation)(SYSTEM_CPU_INFORMATION*);
@@ -24,9 +21,9 @@ index ab95f38..f3ca72f 100644
 +static BOOL     (WINAPI *pGetX64Mxcsr)(UINT*);
 +static BOOL     (WINAPI *pSetX64Mxcsr)(UINT);
  
- static BOOLEAN emulated_processor_features[PROCESSOR_FEATURE_MAX];
- static BYTE KiUserExceptionDispatcher_orig[16]; /* to detect patching */
-@@ -243,6 +246,8 @@ NTSTATUS arm64ec_process_init( HMODULE module )
+ /* store full xstate before the config is fully initialized */
+ static BOOLEAN emulated_processor_features[PROCESSOR_FEATURE_MAX] = { [PF_AVX_INSTRUCTIONS_AVAILABLE] = TRUE };
+@@ -230,6 +233,8 @@ NTSTATUS arm64ec_process_init( HMODULE module )
      GET_PTR( ThreadTerm );
      GET_PTR( UpdateProcessorInformation );
      GET_PTR( GetX87State );
@@ -35,7 +32,7 @@ index ab95f38..f3ca72f 100644
  #undef GET_PTR
  
      RtlGetCurrentPeb()->ChpeV2ProcessInfo = info;
-@@ -983,14 +988,23 @@ static NTSTATUS WINAPI LdrpGetX64Information( ULONG type, void *output, void *ex
+@@ -991,14 +996,23 @@ static NTSTATUS WINAPI LdrpGetX64Information( ULONG type, void *output, void *ex
      case 0:
      {
          UINT64 fpcr, fpsr;
@@ -61,7 +58,7 @@ index ab95f38..f3ca72f 100644
      default:
          FIXME( "not implemented type %lu\n", type );
          return STATUS_INVALID_PARAMETER;
-@@ -1007,6 +1021,8 @@ static NTSTATUS WINAPI LdrpSetX64Information( ULONG type, ULONG_PTR input, void
+@@ -1015,6 +1029,8 @@ static NTSTATUS WINAPI LdrpSetX64Information( ULONG type, ULONG_PTR input, void
      case 0:
      {
          UINT64 fpcsr = mxcsr_to_fpcsr( input );
@@ -70,6 +67,3 @@ index ab95f38..f3ca72f 100644
          __asm__ __volatile__( "msr fpcr, %0; msr fpsr, %1" :: "r" (fpcsr), "r" (fpcsr >> 32) );
          return STATUS_SUCCESS;
      }
--- 
-2.50.1 (Apple Git-155)
-

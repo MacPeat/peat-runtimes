@@ -14,9 +14,11 @@ in the M4 test. This policy change belongs at the Windows allocation API.
 Regression: tests/x64-fidelity/topdown.c compares an unbounded top-down
 allocation against a known available high range and checks low bounds.
 
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index 8c802ed..2a5596c 100644
 --- a/dlls/ntdll/unix/virtual.c
 +++ b/dlls/ntdll/unix/virtual.c
-@@ -2235,9 +2235,10 @@
+@@ -2213,9 +2213,10 @@ failed:
   * Create a view and mmap the corresponding memory area.
   * virtual_mutex must be held by caller.
   */
@@ -30,33 +32,30 @@ allocation against a known available high range and checks low bounds.
  {
      int top_down = alloc_type & MEM_TOP_DOWN;
      void *ptr;
-@@ -2294,6 +2295,19 @@
- 
-         if (limit_low && (void *)limit_low > start) start = (void *)limit_low;
+@@ -2277,6 +2278,19 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
          if (limit_high && (void *)limit_high < end) end = (char *)limit_high + 1;
-+
+         if (top_down && limit_high == user_space_wow_limit) end = (char *)end - top_down_wow_offset;
+ 
 +#if defined(__APPLE__) && defined(__aarch64__)
 +        /* The arm64 loader reserves only low memory. Windows top-down requests
 +         * must search high addresses before consuming the space near PE images.
 +         * Internal Wine mappings retain their existing placement policy. */
 +        if (prefer_high && top_down && end > (void *)limit_4g &&
-+            (ptr = map_free_area( max( start, (void *)limit_4g ), end, host_size,
++            (ptr = alloc_free_area( max( start, (void *)limit_4g ), end, host_size,
 +                                  top_down, unix_prot, align_mask )))
 +        {
 +            TRACE( "got top-down mem above 4GB %p-%p\n", ptr, (char *)ptr + size );
-+            goto done;
 +        }
++        else
 +#endif
- 
-         if ((ptr = map_reserved_area( start, end, host_size, top_down, unix_prot, align_mask )))
++
+         if ((ptr = alloc_reserved_area( start, end, host_size, top_down, unix_prot, align_mask )))
          {
-@@ -2330,6 +2344,17 @@
-     status = create_view( view_ret, ptr, size, vprot );
-     if (status != STATUS_SUCCESS) unmap_area( ptr, size );
-     return status;
-+}
-+
-+
+             TRACE( "got mem in reserved area %p-%p\n", ptr, (char *)ptr + size );
+@@ -2300,6 +2314,17 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
+ }
+ 
+ 
 +/* Wine's own mappings also use MEM_TOP_DOWN, notably its native signal and
 + * syscall stacks. Keep their reserved-area preference separate from the API. */
 +static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
@@ -65,10 +64,13 @@ allocation against a known available high range and checks low bounds.
 +{
 +    return map_view_ex( view_ret, base, size, alloc_type, vprot, limit_low, limit_high,
 +                        align_mask, FALSE );
- }
- 
- 
-@@ -5224,8 +5249,8 @@
++}
++
++
+ /***********************************************************************
+  *           map_file_into_view
+  *
+@@ -5232,8 +5257,8 @@ static NTSTATUS allocate_virtual_memory( void **ret, SIZE_T *size_ptr, ULONG typ
  
              if (vprot & VPROT_WRITECOPY) status = STATUS_INVALID_PAGE_PROTECTION;
              else if (is_dos_memory) status = allocate_dos_memory( &view, vprot );

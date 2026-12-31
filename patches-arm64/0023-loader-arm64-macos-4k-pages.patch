@@ -1,10 +1,29 @@
---- a/dlls/ntdll/unix/loader.c	2026-10-10 02:20:45
-+++ b/dlls/ntdll/unix/loader.c	2026-10-10 02:20:46
-@@ -435,9 +435,32 @@
-     return ret;
+ntdll: use the installed Peat loader and request 4 KB pages once
+
+Wine 11.23 added a second 4 KB spawn path and selects its own wine.app
+for child processes. In a Peat installation the signed helper lives behind
+the wine link beside ntdll.so. Keep the existing fallback and opt-out.
+
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -401,11 +401,9 @@
+         if (!(dll_dir = remove_tail( ntdll_dir, get_so_dir(current_machine) ))) dll_dir = ntdll_dir;
+         bin_dir = build_relative_path( dll_dir, LIBDIR "/wine", BINDIR );
+         data_dir = build_relative_path( dll_dir, LIBDIR "/wine", DATADIR "/wine" );
+-#if defined(__APPLE__) && defined(__aarch64__)
+-        wineloader = build_path( ntdll_dir, "wine.app/Contents/MacOS/wine" );
+-#else
++        /* Peat links this path to its signed loader. Re-exec and child processes must
++         * use the same helper as bin/wine, including when using 4 KB pages. */
+         wineloader = build_path( ntdll_dir, "wine" );
+-#endif
+     }
+ 
+     set_dll_path();
+@@ -444,8 +442,31 @@
  }
  
-+
+ 
 +#if defined(__APPLE__) && defined(__aarch64__)
 +/* Highball: macOS 26 lets an entitled loader run with 4 KB pages (posix_spawnattr_set_4k_page_size_np, the
 + * com.apple.developer.cross-architecture-support entitlement). Windows code assumes 4 KB protection granularity
@@ -14,7 +33,7 @@
 +{
 +    posix_spawnattr_t attr;
 +    int ret;
- 
++
 +    if (getenv( "HB_NO_4K_PAGES" ) || !posix_spawnattr_set_4k_page_size_np) return;
 +    posix_spawnattr_init( &attr );
 +    posix_spawnattr_setflags( &attr, POSIX_SPAWN_SETEXEC | _POSIX_SPAWN_DISABLE_ASLR );
@@ -33,3 +52,17 @@
  #ifdef HAVE_WINE_PRELOADER
      asprintf( &argv[0], "%s-preloader", argv[1] );
  #ifdef __APPLE__
+@@ -459,13 +480,6 @@
+ #endif
+     execv( argv[0], argv );
+     free( argv[0] );
+-#elif defined(__APPLE__) && defined(__aarch64__)
+-    posix_spawnattr_t attr;
+-    posix_spawnattr_init( &attr );
+-    posix_spawnattr_setflags( &attr, POSIX_SPAWN_SETEXEC );
+-    posix_spawnattr_set_4k_page_size_np( &attr );
+-    posix_spawn( NULL, argv[1], NULL, &attr, argv + 1, *_NSGetEnviron() );
+-    posix_spawnattr_destroy( &attr );
+ #endif
+     execv( argv[1], argv + 1 );
+ }

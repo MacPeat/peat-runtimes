@@ -1,6 +1,6 @@
 # Patch series, arm64 line
 
-Applied in lexical order on top of upstream Wine 11.18 (`inputs-arm64.json`) by `build-arm64.yml`. FEX runs the
+Applied in lexical order on top of upstream Wine 11.23 (`inputs-arm64.json`) by `build-arm64.yml`. FEX runs the
 x86-64 and x86 code ([`fex/`](../fex/)), vkd3d-proton and DXVK draw Direct3D 12, 11 and 10 through MoltenVK
 ([`renderers-arm64/`](../renderers-arm64/), [`moltenvk-arm64/`](../moltenvk-arm64/)). DXMT is not shipped on this
 line yet: `0066` adds the Mac driver's Metal glue it needs (`macdrv_functions`), the engine does not bundle it.
@@ -24,7 +24,6 @@ Kinds are explained in the [top-level README](../README.md#patches-at-a-glance).
 | `0023` loader-arm64-macos-4k-pages | Guard pages and fine-grained memory protection broke on Apple silicon's 16 KB pages. | tests/x64-fidelity (memtest) | arm64 port (off-switch: `HB_NO_4K_PAGES`) | needs Highball's signed loader |
 | `0024` ntdll-arm64-macos-4k-pages-initial-process | The first program of a session kept 16 KB pages. | as 0023 | arm64 port (off-switch: `HB_NO_4K_PAGES`) | follows 0023 |
 | `0025` ntdll-arm64-macos-id-registers | x86 programs were denied SSE4.2, AES-NI, PCLMULQDQ and SHA that the Mac's CPU supports. | tests/x64-fidelity (kattest) | arm64 port | |
-| `0026` ntdll-aarch64-xstate-layout | x86-64 programs were told AVX state was unsupported. | tests/x64-fidelity | x86-64 fidelity | |
 | `0027` ntdll-arm64ec-x64-state-through-context | Exceptions lost floating-point, flag and AVX state, and mingw-w64 programs lost precision. | tests/x64-fidelity (ctxtest) | x86-64 fidelity | pairs with FEX 0003 and 0006 |
 | `0028` ntdll-arm64ec-x64-information-through-emulator | The C runtime's `_controlfp` and the program's x86 code did not see each other's settings. | tests/x64-fidelity | x86-64 fidelity | pairs with FEX 0009 |
 | `0029` ntdll-arm64ec-x64-debug-registers | Hardware breakpoints set by programs or debuggers never fired. | tests/x64-fidelity (drtest, drdbg) | x86-64 fidelity | pairs with FEX 0017 |
@@ -44,7 +43,6 @@ Kinds are explained in the [top-level README](../README.md#patches-at-a-glance).
 | `0043` ntdll-arm64ec-a-program-sees-its-own-page-protection | Programs saw the emulator's page protection, so restoring it made their own pages fault. | Microsoft Flight Simulator 2024, copy protections | x86-64 fidelity | pairs with FEX 0022 |
 | `0058` ntdll-arm64ec-system-calls-write-into-the-emulators-write-trap | A system call that wrote into a page holding code that already ran failed with an access violation, where Windows writes. | Football Manager 27 | x86-64 fidelity | needs FEX's `BTCpu64NotifyMemoryDirty`; uses `0043`, test in `tests/x64-fidelity/syscallwrite` |
 | `0059` ntdll-dualstack-ipv4-options | Online sessions never started: macOS refuses IPv4 options on a dual-stack UDP socket, so the game closed its socket. | Forza Horizon 6 (online) | macOS | not sent; the Intel line's 0034, same change as MacGameFix#73 |
-| `0060` ws2_32-sio-udp-netreset-from-upstream | `SIO_UDP_NETRESET` failed with 10045, set by the same game socket right before matchmaking. | Forza Horizon 6 (online) | general | backport of Wine 19d5fbd382 (in 11.19); the Intel line's 0035 |
 | `0061` winhttp-websocket-owns-its-connection | WebSocket threads spun on WSAEWOULDBLOCK, about 15,000 receives a second each. | every winhttp WebSocket user (Forza Horizon 6 online services) | general | MetalHorizon launcher's 0002 (alexandreunitypro), ported to 11.18; licence for LGPL asked of its author |
 | `0062` ntdll-wait-on-address-wake-fast-path-and-yielding-spinlock | Forza Horizon 6's job threads spent most of their time spinning on a futex bucket's spinlock in RtlWakeAddressSingle, taken even with nobody waiting. | programs that wake by address from many threads (Forza Horizon 6) | performance | not sent |
 | `0063` ntdll-NtWriteVirtualMemory-on-the-current-process-writes-directly | WriteProcessMemory into the process's own memory failed (the server's Mach task port write is refused), so in-process hooks such as the Steam overlay's could not install. | the Steam overlay, in-process hookers | macOS | pairs with 0064 |
@@ -106,6 +104,13 @@ exception instead of dying with an illegal instruction, and guard pages fault.
   code detection). With 16 KB pages six memory checks fail. Falls back to host pages with a
   message when the attribute is refused. `HB_NO_4K_PAGES` set to any value turns it off. The file
   is named after the loader but patches `dlls/ntdll/unix/loader.c`.
+  Wine 11.23 selects its own `wine.app` on macOS. Installed Peat engines use the
+  `wine` link beside `ntdll.so` so every process starts through Peat's signed helper.
+
+- `0068-ntdll-use-the-Peat-loader-x18-ABI.patch` keeps the x18 convention used by the
+  signed helper and the development loader. Both set the SDK compatibility field
+  to 11.0. Calling the newer ABI switch with that loader traps before Wine can
+  initialize a prefix. Revisit this patch when updating the loaders' SDK fields.
 
 - `0024-ntdll-arm64-macos-4k-pages-initial-process.patch`: the first process of a session never
   went through 0023's exec, only its children did. It now re-execs too while it still has 16 KB
@@ -119,16 +124,16 @@ exception instead of dying with an illegal instruction, and guard pages fault.
   `hw.optional.arm.FEAT_*` sysctls. On an M1 Pro: all advertised, and kattest's known-answer
   checks (CRC32C, AES-NI, PCLMULQDQ, SHA-1 and SHA-256 blocks, VAES, VPCLMULQDQ) all match.
 
-- `0026-ntdll-aarch64-xstate-layout.patch`: `GetEnabledXStateFeatures` returned 0 on aarch64
-  hosts although the emulator reports AVX. The XState layout (x87, SSE, AVX, standard form) now
-  matches the emulator's CPUID leaf 0xD, so contexts can carry the YMM upper halves.
+- Wine 11.23 already sets up the x87, SSE and AVX layout on ARM64. This replaces `0026`.
+  Wine also handles the YMM upper halves through its extended context and separate
+  low and high floating-point flags. The old private 0x40 flag now means low registers.
 
 - `0027-ntdll-arm64ec-x64-state-through-context.patch`: the ARM64EC register mapping has no room
   for the x87 control, status and tag words, the EFLAGS bits NZCV cannot hold (PF, AF, DF, TF),
-  MXCSR's DAZ or the YMM upper halves, so every exception handler, `GetThreadContext` and continue
+  or MXCSR's DAZ, so every exception handler, `GetThreadContext` and continue
   lost them: handlers saw a zero x87 control word, a continued thread came back with its x87 stack
   scrambled and DF from wherever the JIT left it. The conversions now carry them in registers
-  ARM64EC code never uses (X13, X14, a marker in X28, V16-V31) and the dispatchers use an x64
+  ARM64EC code never uses (X13, X14 and a marker in X28) and the dispatchers use an x64
   context with room for the AVX state. `RtlCaptureContext`, `setjmp` and `GetThreadContext` on the
   current thread take the x87 state from the emulator (`GetX87State`): before, a C++ exception
   unwound by `RtlUnwindEx` reset the x87 control word to 0x27f, which drops mingw-w64 programs
@@ -319,8 +324,8 @@ in R11. The final `syscalltest` changes from 173/72 to 245/0; its Wine/FEX-only 
 recovers the guest continuation, RBP and RSP. Native Windows reference and FH6 gameplay remain unverified.
 
 `0051` is a compatibility candidate for kernel32's imported ARM64EC exports. Their x64 entry points now use
-the same eight-byte no-op prologue as x64 Wine, then jump through the same IAT destination. The list of 791
-forwarders is selected from Wine 11.18's ARM64EC spec and must be regenerated if those imports change.
+the same eight-byte no-op prologue as x64 Wine, then jump through the same IAT destination. The list of 794
+forwarders is selected from Wine 11.23's ARM64EC spec and must be regenerated if those imports change.
 Syscall245/0, context546/0, memory53/0 and fibers86/0 pass in normal/full modes. A prototype reaches FH6's
 title, completes Xbox sign-in and reaches the main menu and shader optimization on M4. One prototype
 repeat stalls during saved-account loading; the reproducible patch build subsequently loads the cached
@@ -331,9 +336,9 @@ emulator's code buffers MAP_JIT and lets the emulator flip its own thread betwee
 (ThreadHbJitWrite, class 0x7fe of NtSetInformationThread), with no W^X page flips. `HB_DIRECT_CONTINUE=1` continues
 emulated code straight from the syscall instead of through a signal. Both are off unless set.
 
-`0059` and `0060` are the Intel line's `0034` and `0035`: an IPv4 option macOS refuses on a dual-stack socket is set
-as its IPv6 counterpart, and SIO_UDP_NETRESET is accepted (upstream Wine 19d5fbd382, in 11.19, after this line's
-11.18). Forza Horizon 6 sets both kinds on its UDP game socket before matchmaking and closed the socket when they
+`0059` sets an IPv4 option that macOS refuses on a dual-stack socket through its IPv6 counterpart.
+Wine 11.23 includes upstream 19d5fbd382 for SIO_UDP_NETRESET, replacing `0060`.
+Forza Horizon 6 sets both kinds on its UDP game socket before matchmaking and closed the socket when they
 failed, so online play never started on this line either (arm64-kk-wine11.18-r4, M5 Pro, macOS 27.3 beta,
 2026-11-14). The test program (`tests/dualstack-udp`), built for arm64, fails 12 of 26 checks on r4 and none with both patches.
 

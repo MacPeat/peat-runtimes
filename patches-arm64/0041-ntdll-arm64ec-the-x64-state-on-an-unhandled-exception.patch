@@ -16,11 +16,13 @@ coroutine stack whose switch did not update the TIB, which is why the frame was 
 first chance, so handled exceptions cost nothing. The loading crash of MSFS 2024 on the arm64 line (about one
 boot in sixteen, varied sites, three of them a thread resuming with a wrong RSP) is what this is for.
 
+diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
+index d434b71..756cd5b 100644
 --- a/dlls/ntdll/signal_arm64ec.c
 +++ b/dlls/ntdll/signal_arm64ec.c
-@@ -893,6 +893,24 @@
- {
+@@ -900,6 +900,24 @@ NTSTATUS SYSCALL_API NtRaiseException( EXCEPTION_RECORD *rec, CONTEXT *context,
      ARM64_NT_CONTEXT arm_ctx;
+     NTSTATUS status;
  
 +    /* Highball: on the second chance the process is about to die of this exception unless a debugger takes it; the
 +     * Unix side prints one line without the state. Print the x64 state here, where it still is an x64 context, so a
@@ -40,6 +42,6 @@ boot in sixteen, varied sites, three of them a thread resuming with a wrong RSP)
 +        ERR( " r10=%016I64x r11=%016I64x r12=%016I64x r13=%016I64x\n", context->R10, context->R11, context->R12, context->R13 );
 +        ERR( " r14=%016I64x r15=%016I64x mxcsr=%08lx\n", context->R14, context->R15, context->MxCsr );
 +    }
-     context_x64_to_arm_xstate( &arm_ctx, (ARM64EC_NT_CONTEXT *)context );
+     if ((status = context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context ))) return status;
      /* a debugger reads and sets the thread's debug registers at the event through the context the server keeps for
       * it, which only brings back what it carries; one captured by native code (RtlRaiseException) has none yet */

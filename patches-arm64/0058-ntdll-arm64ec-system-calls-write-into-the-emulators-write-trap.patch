@@ -48,10 +48,10 @@ lock check hung in 5 of 5 runs; with a notice only after NtQueryVirtualMemory, w
 VirtualQuery in a loop: 1,173,000 calls a second on r5, 1,165,000 with this patch.
 
 diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
-index d98a886..405ac1d 100644
+index c38af8d..790503e 100644
 --- a/dlls/ntdll/signal_arm64ec.c
 +++ b/dlls/ntdll/signal_arm64ec.c
-@@ -889,6 +889,61 @@ NTSTATUS SYSCALL_API NtMapViewOfSectionEx( HANDLE handle, HANDLE process, PVOID
+@@ -895,6 +895,61 @@ NTSTATUS SYSCALL_API NtMapViewOfSectionEx( HANDLE handle, HANDLE process, PVOID
      return status;
  }
  
@@ -113,7 +113,7 @@ index d98a886..405ac1d 100644
  NTSTATUS SYSCALL_API NtProtectVirtualMemory( HANDLE process, PVOID *addr_ptr, SIZE_T *size_ptr,
                                               ULONG new_prot, ULONG *old_prot )
  {
-@@ -896,7 +951,12 @@ NTSTATUS SYSCALL_API NtProtectVirtualMemory( HANDLE process, PVOID *addr_ptr, SI
+@@ -902,7 +957,12 @@ NTSTATUS SYSCALL_API NtProtectVirtualMemory( HANDLE process, PVOID *addr_ptr, SI
      NTSTATUS status;
  
      if (!enter_syscall_callback())
@@ -127,7 +127,7 @@ index d98a886..405ac1d 100644
  
      if (!is_current) send_cross_process_notification( process, CrossProcessPreVirtualProtect,
                                                        *addr_ptr, *size_ptr, 2, new_prot, 0 );
-@@ -913,6 +973,7 @@ NTSTATUS SYSCALL_API NtProtectVirtualMemory( HANDLE process, PVOID *addr_ptr, SI
+@@ -919,6 +979,7 @@ NTSTATUS SYSCALL_API NtProtectVirtualMemory( HANDLE process, PVOID *addr_ptr, SI
      else if (pNotifyMemoryProtect) pNotifyMemoryProtect( *addr_ptr, *size_ptr, new_prot, TRUE, status );
  
      leave_syscall_callback();
@@ -135,7 +135,7 @@ index d98a886..405ac1d 100644
      return status;
  }
  
-@@ -1615,10 +1676,16 @@ __ASM_GLOBAL_FUNC( "#KiUserCallbackDispatcher",
+@@ -1639,10 +1700,16 @@ __ASM_GLOBAL_FUNC( "#KiUserCallbackDispatcher",
                     ".seh_handler user_callback_handler, @except\n\t"
                     "ldr x0, [sp]\n\t"             /* args */
                     "ldp w1, w2, [sp, #0x08]\n\t"  /* len, id */
@@ -156,10 +156,10 @@ index d98a886..405ac1d 100644
                     "\"#KiUserCallbackDispatcherReturn\":\n\t"
                     "mov x2, x0\n\t"               /* status */
 diff --git a/dlls/ntdll/unix/signal_arm64.c b/dlls/ntdll/unix/signal_arm64.c
-index a9a9b70..4ce0057 100644
+index d5ffcf0..afb5e12 100644
 --- a/dlls/ntdll/unix/signal_arm64.c
 +++ b/dlls/ntdll/unix/signal_arm64.c
-@@ -268,6 +268,7 @@ C_ASSERT( offsetof(struct callback_stack_layout, sp) == 0x20 );
+@@ -271,6 +271,7 @@ C_ASSERT( offsetof(struct callback_stack_layout, sp) == 0x20 );
  C_ASSERT( sizeof(struct callback_stack_layout) == 0x30 );
  
  #define RESTORE_FLAGS_EMULATION  0x00010000
@@ -167,7 +167,7 @@ index a9a9b70..4ce0057 100644
  
  struct syscall_frame
  {
-@@ -1264,6 +1265,8 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *context,
+@@ -1359,6 +1360,8 @@ static BOOL handle_syscall_fault( struct thread_data *data, ucontext_t *context,
   *
   * Handler for SIGSEGV and related errors.
   */
@@ -176,24 +176,28 @@ index a9a9b70..4ce0057 100644
  static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
  {
      ucontext_t *sigcontext = _sigcontext;
-@@ -1301,7 +1304,15 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+@@ -1396,10 +1399,19 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
      rec.ExceptionInformation[1] = (ULONG_PTR)siginfo->si_addr;
      rec.NumberParameters = 2;
  
--    if (!virtual_handle_fault( data, &rec, (void *)SP_sig(sigcontext) )) return;
+-    if (!virtual_handle_fault( data, &rec, (void *)SP_sig(sigcontext) ))
 +    switch (virtual_handle_fault( data, &rec, (void *)SP_sig(sigcontext) ))
-+    {
+     {
 +    case STATUS_SUCCESS:
-+        return;
+         leave_handler( data, sigcontext );
+         return;
 +    case STATUS_HB_EMULATOR_TRAP:
-+        if (hb_trap_redirect( data, sigcontext, siginfo->si_addr )) return;
++        if (hb_trap_redirect( data, sigcontext, siginfo->si_addr ))
++        {
++            leave_handler( data, sigcontext );
++            return;
++        }
 +        rec.ExceptionCode = STATUS_ACCESS_VIOLATION;
 +        break;
-+    }
+     }
      if (handle_syscall_fault( data, sigcontext, &rec )) return;
  
-     save_context( &context, sigcontext );
-@@ -1309,6 +1320,68 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+@@ -1408,6 +1420,68 @@ static void segv_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
  }
  
  
@@ -262,7 +266,7 @@ index a9a9b70..4ce0057 100644
  /**********************************************************************
   *		ill_handler
   *
-@@ -1393,6 +1466,8 @@ static void trap_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
+@@ -1493,6 +1567,8 @@ static void trap_handler( int signal, siginfo_t *siginfo, void *_sigcontext )
      esr = get_fault_esr( sigcontext );
  #endif
  
@@ -271,7 +275,7 @@ index a9a9b70..4ce0057 100644
      switch (ESR_ELx_EC(esr))
      {
      case ESR_ELx_EC_SOFTSTP_LOW:
-@@ -1791,6 +1866,51 @@ static BOOL hb_direct_continue_enabled(void)
+@@ -1903,6 +1979,51 @@ static BOOL hb_direct_continue_enabled(void)
  }
  #endif
  
@@ -323,9 +327,9 @@ index a9a9b70..4ce0057 100644
  /* Returns its argument (the syscall's x0) when the dispatcher's fast path can finish the return itself. */
  ULONG_PTR syscall_dispatcher_return_slowpath( ULONG_PTR x0 )
  {
-@@ -2012,6 +2132,10 @@ __ASM_GLOBAL_FUNC( __wine_syscall_dispatcher,
-                    __ASM_CFI_CFA_IS_AT2(sp, 0x98, 0x02) /* frame->syscall_cfa */
-                    __ASM_LOCAL_LABEL("__wine_syscall_dispatcher_return") ":\n\t"
+@@ -2148,6 +2269,10 @@ __ASM_GLOBAL_FUNC( __wine_syscall_dispatcher,
+                    "mov x0, x21\n\t"
+ #endif
                     "ldr w16, [sp, #0x10c]\n\t"  /* frame->restore_flags */
 +                   "tbz x16, #17, 3f\n\t"       /* Highball: RESTORE_FLAGS_HB_NOTIFY */
 +                   "bl " __ASM_NAME("hb_syscall_notify") "\n\t" /* returns x0 */
@@ -335,7 +339,7 @@ index a9a9b70..4ce0057 100644
                     "bl " __ASM_NAME("syscall_dispatcher_return_slowpath") "\n\t"
                     "ldr w16, [sp, #0x10c]\n"   /* Highball: the slow path may return (x0 kept); reload the flags */
 diff --git a/dlls/ntdll/unix/unix_private.h b/dlls/ntdll/unix/unix_private.h
-index 9b6401e..9e448d4 100644
+index 81b5471..3037d7c 100644
 --- a/dlls/ntdll/unix/unix_private.h
 +++ b/dlls/ntdll/unix/unix_private.h
 @@ -126,6 +126,11 @@ struct thread_data
@@ -350,7 +354,7 @@ index 9b6401e..9e448d4 100644
      char         debug_info[0x800]; /* debug_info structure */
      char         signal_stack[];    /* signal stack */
      /* char kernel_stack[] */
-@@ -480,6 +485,12 @@ static inline BOOL is_inside_signal_stack( struct thread_data *data, void *ptr )
+@@ -479,6 +484,12 @@ static inline BOOL is_inside_signal_stack( struct thread_data *data, void *ptr )
      return ((char *)ptr >= data->signal_stack && (char *)ptr < data->signal_stack + signal_stack_size);
  }
  
@@ -363,7 +367,7 @@ index 9b6401e..9e448d4 100644
  static inline BOOL is_inside_syscall( struct thread_data *data, ULONG_PTR sp )
  {
      if (!data->teb) return TRUE;
-@@ -493,13 +504,19 @@ static inline CLIENT_ID make_client_id( ULONG pid, ULONG tid )
+@@ -492,13 +503,19 @@ static inline CLIENT_ID make_client_id( ULONG pid, ULONG tid )
      return id;
  }
  
@@ -384,10 +388,10 @@ index 9b6401e..9e448d4 100644
  }
  
 diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
-index bbcd4b2..bd9e602 100644
+index 4809a47..6eba6d4 100644
 --- a/dlls/ntdll/unix/virtual.c
 +++ b/dlls/ntdll/unix/virtual.c
-@@ -280,6 +280,20 @@ static inline BOOL use_aslr(void)
+@@ -308,6 +308,20 @@ static inline BOOL is_write_exec_fault( const void *addr, BYTE vprot )
   * (NtSetInformationThread), so no page ever flips here. Everything else keeps the W^X dance below. */
  #define VPROT_HB_MAPJIT      0x2000  /* an emulator code buffer that wants MAP_JIT */
  #define VPROT_HB_MAPJIT_DONE 0x4000  /* and is mapped so */
@@ -408,7 +412,7 @@ index bbcd4b2..bd9e602 100644
  static int hb_mapjit_request;   /* the allocation being mapped wants MAP_JIT (under virtual_mutex) */
  static BOOL hb_mapjit_enabled(void)
  {
-@@ -365,6 +379,9 @@ static int make_jit_range( char *base, size_t size )
+@@ -393,6 +407,9 @@ static int make_jit_range( char *base, size_t size )
      return 0;
  }
  #endif
@@ -418,16 +422,7 @@ index bbcd4b2..bd9e602 100644
  
  void *anon_mmap_fixed( void *start, size_t size, int prot, int flags )
  {
-@@ -2679,7 +2696,7 @@ static NTSTATUS decommit_pages( struct file_view *view, char *base, size_t size
-     else host_end = ROUND_ADDR( base + size, host_page_mask );
- 
-     if (host_start < host_end) anon_mmap_fixed( host_start, host_end - host_start, PROT_NONE, 0 );
--    set_page_vprot_bits( base, size, 0, VPROT_COMMITTED );
-+    set_page_vprot_bits( base, size, 0, VPROT_COMMITTED | VPROT_HB_EMU_TRAP );  /* Highball: and the emulator's mark */
-     if (host_start < host_end) kernel_writewatch_register_range( view, host_start, host_end - host_start );
-     return STATUS_SUCCESS;
- }
-@@ -4886,6 +4903,66 @@ static NTSTATUS grow_thread_stack( struct thread_data *data, char *page, struct
+@@ -4742,6 +4759,66 @@ static NTSTATUS grow_thread_stack( struct thread_data *data, char *page, struct
  }
  
  
@@ -494,7 +489,7 @@ index bbcd4b2..bd9e602 100644
  /***********************************************************************
   *           virtual_handle_fault
   */
-@@ -4937,6 +5014,33 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec,
+@@ -4793,6 +4870,33 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec,
      }
  #endif
  
@@ -525,10 +520,10 @@ index bbcd4b2..bd9e602 100644
 +        return STATUS_HB_EMULATOR_TRAP;  /* the signal handler sends the thread to the user callback */
 +    }
 +#endif
- #ifdef __APPLE__
+ #if defined(__APPLE__) && defined(__x86_64__)
      /* Rosetta on Apple Silicon misreports certain write faults as read faults. */
      if (err == EXCEPTION_READ_FAULT && (get_unix_prot( vprot ) & PROT_READ))
-@@ -6021,7 +6125,7 @@ static unsigned int fill_basic_memory_info( const void *addr, MEMORY_BASIC_INFOR
+@@ -5903,7 +6007,7 @@ static unsigned int fill_basic_memory_info( const void *addr, MEMORY_BASIC_INFOR
          BYTE vprot;
  
          info->AllocationBase = alloc_base;
@@ -537,7 +532,7 @@ index bbcd4b2..bd9e602 100644
          info->State = (vprot & VPROT_COMMITTED) ? MEM_COMMIT : MEM_RESERVE;
          info->Protect = (vprot & VPROT_COMMITTED) ? get_win32_prot( vprot, view->protect ) : 0;
          info->AllocationProtect = get_win32_prot( view->protect, view->protect );
-@@ -6352,7 +6456,7 @@ static NTSTATUS get_working_set_ex( HANDLE process, LPCVOID addr,
+@@ -6234,7 +6338,7 @@ static NTSTATUS get_working_set_ex( HANDLE process, LPCVOID addr,
          while (start != (char *)view->base + view->size && r != ref + count
                 && r->addr < (char *)view->base + view->size)
          {
@@ -546,7 +541,7 @@ index bbcd4b2..bd9e602 100644
              i = 0;
              while (r + i != ref + count && r[i].addr < start) ++i;
              if (vprot & VPROT_COMMITTED) fill_working_set_info( &data, view, vprot, r, i, info );
-@@ -7260,6 +7364,23 @@ NTSTATUS WINAPI NtSetInformationVirtualMemory( HANDLE process,
+@@ -7143,6 +7247,23 @@ NTSTATUS WINAPI NtSetInformationVirtualMemory( HANDLE process,
      TRACE("(%p, info_class=%d, %lu, %p, %p, %u)\n",
            process, info_class, count, addresses, ptr, size);
  

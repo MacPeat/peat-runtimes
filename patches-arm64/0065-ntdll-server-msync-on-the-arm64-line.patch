@@ -49,10 +49,10 @@ Upstream: not sent.
 
 ---
 diff --git a/dlls/ntdll/Makefile.in b/dlls/ntdll/Makefile.in
-index 9a15bc3..bf10929 100644
+index 74ccea8..b1fb31b 100644
 --- a/dlls/ntdll/Makefile.in
 +++ b/dlls/ntdll/Makefile.in
-@@ -55,6 +55,7 @@ SOURCES = \
+@@ -52,6 +52,7 @@ SOURCES = \
  	unix/env.c \
  	unix/file.c \
  	unix/loader.c \
@@ -61,7 +61,7 @@ index 9a15bc3..bf10929 100644
  	unix/process.c \
  	unix/registry.c \
 diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
-index b410ed9..8c6b18c 100644
+index 7a38788..e3e4df5 100644
 --- a/dlls/ntdll/unix/loader.c
 +++ b/dlls/ntdll/unix/loader.c
 @@ -86,6 +86,7 @@
@@ -72,7 +72,7 @@ index b410ed9..8c6b18c 100644
  #include "wine/list.h"
  #include "wine/debug.h"
  
-@@ -1886,6 +1887,7 @@ static void start_main_thread(void)
+@@ -1877,6 +1878,7 @@ static void start_main_thread(void)
      struct thread_data *data = virtual_alloc_first_thread_data();
  
      server_init_process( data );
@@ -1304,10 +1304,10 @@ index 0000000..43af926
 +
 +#endif /* __APPLE__ */
 diff --git a/dlls/ntdll/unix/sync.c b/dlls/ntdll/unix/sync.c
-index 0127a05..7509fc4 100644
+index 269990c..0fb7ab4 100644
 --- a/dlls/ntdll/unix/sync.c
 +++ b/dlls/ntdll/unix/sync.c
-@@ -71,6 +71,7 @@
+@@ -72,6 +72,7 @@
  #include "wine/server.h"
  #include "wine/debug.h"
  #include "unix_private.h"
@@ -1315,7 +1315,7 @@ index 0127a05..7509fc4 100644
  
  WINE_DEFAULT_DEBUG_CHANNEL(sync);
  
-@@ -449,6 +450,55 @@ static NTSTATUS linux_wait_objs( int device, DWORD count, const int *objs, WAIT_
+@@ -450,6 +451,55 @@ static NTSTATUS linux_wait_objs( int device, DWORD count, const int *objs, WAIT_
      return errno_to_status( errno );
  }
  
@@ -1371,7 +1371,7 @@ index 0127a05..7509fc4 100644
  #else /* NTSYNC_IOC_EVENT_READ */
  
  static NTSTATUS linux_release_semaphore_obj( int obj, ULONG count, ULONG *prev_count )
-@@ -634,7 +684,11 @@ static void release_inproc_sync( struct inproc_sync *sync )
+@@ -635,7 +685,11 @@ static void release_inproc_sync( struct inproc_sync *sync )
      LONG ref = InterlockedDecrement( &sync->refcount );
  
      assert( ref >= 0 );
@@ -1384,7 +1384,7 @@ index 0127a05..7509fc4 100644
  }
  
  static struct inproc_sync *get_cached_inproc_sync( HANDLE handle )
-@@ -675,8 +729,12 @@ static NTSTATUS get_server_inproc_sync( HANDLE handle, struct inproc_sync *sync
+@@ -676,8 +730,12 @@ static NTSTATUS get_server_inproc_sync( HANDLE handle, struct inproc_sync *sync
          {
              obj_handle_t fd_handle;
              sync->refcount = 1;
@@ -1399,7 +1399,7 @@ index 0127a05..7509fc4 100644
              sync->access = reply->access;
              sync->type = reply->type;
              sync->closed = 0;
-@@ -884,8 +942,12 @@ static int get_inproc_alert_fd(void)
+@@ -885,8 +943,12 @@ static int get_inproc_alert_fd(void)
          {
              if (!server_call_unlocked( req ))
              {
@@ -1414,11 +1414,36 @@ index 0127a05..7509fc4 100644
              }
          }
          SERVER_END_REQ;
+diff --git a/dlls/ntdll/unix/thread.c b/dlls/ntdll/unix/thread.c
+index 63c83c0..6417281 100644
+--- a/dlls/ntdll/unix/thread.c
++++ b/dlls/ntdll/unix/thread.c
+@@ -76,6 +76,9 @@
+ #include "wine/server.h"
+ #include "wine/debug.h"
+ #include "unix_private.h"
++#ifdef __APPLE__
++#include "msync.h"
++#endif
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(thread);
+ WINE_DECLARE_DEBUG_CHANNEL(seh);
+@@ -1140,6 +1143,10 @@ static void contexts_from_server( CONTEXT *context, struct context_data server_c
+ static DECLSPEC_NORETURN void pthread_exit_wrapper( int status )
+ {
+     struct thread_data *data = get_thread_data();
++#ifdef __APPLE__
++    /* under msync alert_fd is a slot of the server's table, not a file descriptor */
++    if (!do_msync())
++#endif
+     close( data->alert_fd );
+     close( data->wait_fd[0] );
+     close( data->wait_fd[1] );
 diff --git a/include/wine/server_protocol.h b/include/wine/server_protocol.h
-index e2ef2f5..c108fd4 100644
+index 076f494..e7ca652 100644
 --- a/include/wine/server_protocol.h
 +++ b/include/wine/server_protocol.h
-@@ -6068,6 +6068,8 @@ struct get_inproc_sync_fd_reply
+@@ -6056,6 +6056,8 @@ struct get_inproc_sync_fd_reply
      struct reply_header __header;
      int           type;
      unsigned int access;
@@ -1427,12 +1452,12 @@ index e2ef2f5..c108fd4 100644
  };
  
  
-@@ -7184,6 +7186,6 @@ union generic_reply
+@@ -7225,6 +7227,6 @@ union generic_reply
      struct alpc_create_port_reply alpc_create_port_reply;
  };
  
--#define SERVER_PROTOCOL_VERSION 962
-+#define SERVER_PROTOCOL_VERSION 963
+-#define SERVER_PROTOCOL_VERSION 988
++#define SERVER_PROTOCOL_VERSION 989
  
  #endif /* __WINE_WINE_SERVER_PROTOCOL_H */
 diff --git a/server/Makefile.in b/server/Makefile.in
@@ -2523,10 +2548,10 @@ index 0000000..4d834c4
 +
 +#endif /* __APPLE__ */
 diff --git a/server/protocol.def b/server/protocol.def
-index 59aaa22..6aa3797 100644
+index 21727a9..04d6603 100644
 --- a/server/protocol.def
 +++ b/server/protocol.def
-@@ -4230,6 +4230,7 @@ enum inproc_sync_type
+@@ -4234,6 +4234,7 @@ enum inproc_sync_type
  @REPLY
      int           type;         /* inproc sync type */
      unsigned int access;        /* handle access rights */
@@ -2535,10 +2560,10 @@ index 59aaa22..6aa3797 100644
  
  
 diff --git a/server/request_handlers.h b/server/request_handlers.h
-index 950b1bb..9f7b20f 100644
+index 9a4c3e7..3c4d3e5 100644
 --- a/server/request_handlers.h
 +++ b/server/request_handlers.h
-@@ -2332,7 +2332,8 @@ C_ASSERT( offsetof(struct get_inproc_sync_fd_request, handle) == 12 );
+@@ -2324,7 +2324,8 @@ C_ASSERT( offsetof(struct get_inproc_sync_fd_request, handle) == 12 );
  C_ASSERT( sizeof(struct get_inproc_sync_fd_request) == 16 );
  C_ASSERT( offsetof(struct get_inproc_sync_fd_reply, type) == 8 );
  C_ASSERT( offsetof(struct get_inproc_sync_fd_reply, access) == 12 );
@@ -2549,10 +2574,10 @@ index 950b1bb..9f7b20f 100644
  C_ASSERT( offsetof(struct get_inproc_alert_fd_reply, handle) == 8 );
  C_ASSERT( sizeof(struct get_inproc_alert_fd_reply) == 16 );
 diff --git a/server/request_trace.h b/server/request_trace.h
-index f6acb47..ec720c7 100644
+index 18fb661..08e0f31 100644
 --- a/server/request_trace.h
 +++ b/server/request_trace.h
-@@ -3413,6 +3413,7 @@ static void dump_get_inproc_sync_fd_reply( const struct get_inproc_sync_fd_reply
+@@ -3402,6 +3402,7 @@ static void dump_get_inproc_sync_fd_reply( const struct get_inproc_sync_fd_reply
  {
      fprintf( stderr, " type=%d", req->type );
      fprintf( stderr, ", access=%08x", req->access );
@@ -2561,7 +2586,7 @@ index f6acb47..ec720c7 100644
  
  static void dump_get_inproc_alert_fd_request( const struct get_inproc_alert_fd_request *req )
 diff --git a/server/thread.c b/server/thread.c
-index 58d67c7..6215555 100644
+index cf09b3b..d1395ae 100644
 --- a/server/thread.c
 +++ b/server/thread.c
 @@ -59,6 +59,7 @@
@@ -2572,7 +2597,7 @@ index 58d67c7..6215555 100644
  
  
  /* thread queues */
-@@ -2386,6 +2387,7 @@ DECL_HANDLER(get_inproc_alert_fd)
+@@ -2402,6 +2403,7 @@ DECL_HANDLER(get_inproc_alert_fd)
      int fd;
  
      if ((fd = get_inproc_sync_fd( current->alert_sync )) < 0) set_error( STATUS_INVALID_PARAMETER );
@@ -2580,28 +2605,3 @@ index 58d67c7..6215555 100644
      else
      {
          reply->handle = get_thread_id( current ) | 1; /* arbitrary token */
-diff --git a/dlls/ntdll/unix/thread.c b/dlls/ntdll/unix/thread.c
-index 8461482..eab13cb 100644
---- a/dlls/ntdll/unix/thread.c
-+++ b/dlls/ntdll/unix/thread.c
-@@ -76,6 +76,9 @@
- #include "wine/server.h"
- #include "wine/debug.h"
- #include "unix_private.h"
-+#ifdef __APPLE__
-+#include "msync.h"
-+#endif
- 
- WINE_DEFAULT_DEBUG_CHANNEL(thread);
- WINE_DECLARE_DEBUG_CHANNEL(seh);
-@@ -1116,6 +1119,10 @@ static void contexts_from_server( CONTEXT *context, struct context_data server_c
- static DECLSPEC_NORETURN void pthread_exit_wrapper( int status )
- {
-     struct thread_data *data = get_thread_data();
-+#ifdef __APPLE__
-+    /* under msync alert_fd is a slot of the server's table, not a file descriptor */
-+    if (!do_msync())
-+#endif
-     close( data->alert_fd );
-     close( data->wait_fd[0] );
-     close( data->wait_fd[1] );
