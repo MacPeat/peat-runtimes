@@ -67,7 +67,8 @@ Simulator 2024), and to nothing else.
 
 ## Patches at a glance
 
-159 patches across six folders. Each folder's README starts with a table, one line per
+The [Intel](inputs.json) and [ARM64](inputs-arm64.json) build inputs pin the source revisions.
+Each folder's README starts with a table, one line per
 patch: what it fixes, the game or program that needed it, what kind of change it is, and where it
 stands upstream. The paragraphs under each table give the details and the measurements.
 
@@ -75,8 +76,8 @@ stands upstream. The paragraphs under each table give the details and the measur
 |---|---|---|---|
 | [`patches/`](patches/) | 40 | CodeWeavers' CrossOver 26.3 Wine source | Intel (Wine 11, `x64-crossover26.3-r*`) |
 | [`x87sidecar/patches/`](x87sidecar/patches/) | 1 | x87sidecar at `052944f` | Intel (Wine 11 on Rosetta) |
-| [`patches-arm64/`](patches-arm64/) | 44 | WineHQ Wine 11.18 | arm64 |
-| [`fex/patches/`](fex/patches/) | 35 | FEX 2610 | arm64 |
+| [`patches-arm64/`](patches-arm64/) | [Wine series](patches-arm64/#at-a-glance) | WineHQ development release | arm64 |
+| [`fex/patches/`](fex/patches/) | 35 | [FEX source release](fex/) | arm64 |
 | [`moltenvk-arm64/`](moltenvk-arm64/) | 17 + 4 | MoltenVK 1.4.2 and the SPIRV-Cross it pins | arm64 |
 | [`renderers-arm64/`](renderers-arm64/) | 14 + 1 + 3 | vkd3d-proton 3.0.1, dxil-spirv and DXVK | arm64 |
 
@@ -159,7 +160,7 @@ are unwelcome by their own policies.
 Apple ends most of Rosetta 2 in macOS 28 (September 2027). The second workflow here,
 [`build-arm64.yml`](.github/workflows/build-arm64.yml), builds the engine Highball will need for
 that: upstream Wine ([`inputs-arm64.json`](inputs-arm64.json)) compiled natively for Apple silicon
-with ARM64X builtins, FEX for x86 and x86-64 programs under Wine's emulator names (FEX 2610 built
+with ARM64X builtins, FEX for x86 and x86-64 programs under Wine's emulator names (FEX 2612.1 built
 from source with the series in [`fex/patches/`](fex/patches/) by default, or Hangover's DLLs when
 dispatched with `fex_build: hangover`, either with a Darwin build of FEX's Unix helper from
 [`fex/`](fex/)), and the series in [`patches-arm64/`](patches-arm64/). It runs only through Highball's signed Wine loader, the helper

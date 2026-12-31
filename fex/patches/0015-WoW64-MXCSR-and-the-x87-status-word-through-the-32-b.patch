@@ -17,16 +17,11 @@ STATUS_FLOAT_MULTIPLE_TRAPS, which 32-bit Windows does for every SIMD floating-p
 2025; x64 programs get the specific code). The x87 status word conversion is now shared with the ARM64EC module.
 x87test32 120/128 like the 64-bit build (the eight known x87 gaps), every _controlfp check passes.
 ---
- Source/Windows/ARM64EC/Module.cpp | 32 +++----------------
- Source/Windows/Common/Exception.h | 27 ++++++++++++++++
- Source/Windows/WOW64/Module.cpp   | 51 ++++++++++++++++++++-----------
- 3 files changed, 65 insertions(+), 45 deletions(-)
-
 diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
-index 32cb3a4..0842404 100644
+index 47d4e84..82abb47 100644
 --- a/Source/Windows/ARM64EC/Module.cpp
 +++ b/Source/Windows/ARM64EC/Module.cpp
-@@ -399,30 +399,6 @@ static bool HasTag(const CONTEXT& Context) {
+@@ -402,30 +402,6 @@ static bool HasTag(const CONTEXT& Context) {
    return Value == Tag;
  }
  
@@ -57,7 +52,7 @@ index 32cb3a4..0842404 100644
  } // namespace X64StateExtension
  
  static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, CONTEXT& Context) {
-@@ -492,7 +468,7 @@ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, C
+@@ -495,7 +471,7 @@ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, C
      if (Extended) {
        // The x87 environment and the registers in stack order (FloatRegisters[i] is ST(i), mm[] is physical)
        State.FCW = Context.FltSave.ControlWord;
@@ -66,7 +61,7 @@ index 32cb3a4..0842404 100644
        State.AbridgedFTW = Context.FltSave.TagWord;
        const uint32_t Top = State.flags[FEXCore::X86State::X87FLAG_TOP_LOC];
        for (uint32_t i = 0; i < 8; ++i) {
-@@ -505,7 +481,7 @@ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, C
+@@ -508,7 +484,7 @@ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, C
        // occurs in practice (Windows initialises 0x27f); a context from NtSetContextThread or an FXSAVE image has one.
        memcpy(State.mm, Context.FltSave.FloatRegisters, sizeof(State.mm));
        State.FCW = Context.FltSave.ControlWord;
@@ -75,7 +70,7 @@ index 32cb3a4..0842404 100644
        State.AbridgedFTW = Context.FltSave.TagWord;
      }
    }
-@@ -595,7 +571,7 @@ static ARM64_NT_CONTEXT StoreStateToPackedECContext(FEXCore::Core::InternalThrea
+@@ -664,7 +640,7 @@ static ARM64_NT_CONTEXT StoreStateToPackedECContext(FEXCore::Core::InternalThrea
    // The rest of the x64 state (see X64StateExtension): x87 environment, the guest's MXCSR with its flags (FPSR holds
    // them while the JIT runs), all of EFlags. NZCV+SS below stay authoritative for the flags they map.
    const uint32_t MXCSR = (State.mxcsr & 0xFFC0) | FEX::Windows::MXCSRFlagsFromFPSR(FPSR);
@@ -83,8 +78,8 @@ index 32cb3a4..0842404 100644
 +  ECContext.X13 = State.FCW | static_cast<uint64_t>(FEX::Windows::X87StatusWord(State)) << 16 | static_cast<uint64_t>(State.AbridgedFTW) << 32;
    ECContext.X14 = MXCSR | static_cast<uint64_t>(EFlags) << 32;
    ECContext.X28 = X64StateExtension::Marker | X64StateExtension::FlagX87;
-   if (ECContext.ContextFlags & CONTEXT_ARM64_FEX_YMMSTATE & ~CONTEXT_ARM64) {
-@@ -1296,7 +1272,7 @@ void GetX87State(XMM_SAVE_AREA32* FltSave) {
+   if (X64StateExtension::SupportsAVX) {
+@@ -1525,7 +1501,7 @@ void GetX87State(XMM_SAVE_AREA32* FltSave) {
    const auto& State = Thread->CurrentFrame->State;
    const unsigned Top = State.flags[FEXCore::X86State::X87FLAG_TOP_LOC] & 7;
    FltSave->ControlWord = State.FCW;
@@ -94,10 +89,10 @@ index 32cb3a4..0842404 100644
    for (unsigned i = 0; i < 8; ++i) {
      memset(&FltSave->FloatRegisters[i], 0, sizeof(FltSave->FloatRegisters[i]));
 diff --git a/Source/Windows/Common/Exception.h b/Source/Windows/Common/Exception.h
-index 8821d09..c913d8b 100644
+index bc4c91f..706aa36 100644
 --- a/Source/Windows/Common/Exception.h
 +++ b/Source/Windows/Common/Exception.h
-@@ -30,6 +30,33 @@ static inline uint32_t MXCSRFlagsFromFPSR(uint32_t FPSR) {
+@@ -53,6 +53,33 @@ static inline uint32_t MXCSRFlagsFromFPSR(uint32_t FPSR) {
    return (FPSR & 1) | ((FPSR >> 1) & 0xf) << 2 | ((FPSR >> 7) & 1) << 1;
  }
  
@@ -132,10 +127,10 @@ index 8821d09..c913d8b 100644
  static inline uint32_t X87PendingExceptions(const FEXCore::Core::CPUState& State) {
    uint32_t Flags = 0;
 diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
-index 45541b8..e1934fd 100644
+index 978192e..8208053 100644
 --- a/Source/Windows/WOW64/Module.cpp
 +++ b/Source/Windows/WOW64/Module.cpp
-@@ -239,16 +239,21 @@ void LoadStateFromWowContext(FEXCore::Core::InternalThreadState* Thread) {
+@@ -249,12 +249,7 @@ void LoadStateFromWowContext(FEXCore::Core::InternalThreadState* Thread) {
    memcpy(State.mm, XSave->FloatRegisters, sizeof(State.mm));
  
    State.FCW = XSave->ControlWord;
@@ -147,6 +142,13 @@ index 45541b8..e1934fd 100644
 -  State.flags[FEXCore::X86State::X87FLAG_TOP_LOC] = (XSave->StatusWord >> 11) & 0b111;
 +  FEX::Windows::SetX87StatusWord(State, XSave->StatusWord);
    State.AbridgedFTW = XSave->TagWord;
+ 
+   // If any of the debug register state changed then we need to invalidate.
+@@ -312,9 +307,20 @@ void LoadStateFromWowContext(FEXCore::Core::InternalThreadState* Thread) {
+   State.Dr[3] = Context->Dr3;
+   State.Dr6 = Context->Dr6;
+   State.Dr7 = Context->Dr7;
++
 +
 +  // MXCSR: the JIT keeps the control bits in the state and arms the trap enables from them; the status flags are
 +  // the FPSR cumulative bits while it runs. Native code ran since the context was stored (a system call, an exception
@@ -164,7 +166,7 @@ index 45541b8..e1934fd 100644
    auto Thread = GetTLS().ThreadState();
    auto& State = Thread->CurrentFrame->State;
  
-@@ -281,10 +286,10 @@ void StoreWowContextFromState(WOW64_CONTEXT* Context) {
+@@ -354,10 +360,10 @@ void StoreWowContextFromState(WOW64_CONTEXT* Context) {
    memcpy(XSave->FloatRegisters, State.mm, sizeof(State.mm));
  
    XSave->ControlWord = State.FCW;
@@ -178,7 +180,7 @@ index 45541b8..e1934fd 100644
  
    Context->FloatSave.ControlWord = XSave->ControlWord;
    Context->FloatSave.StatusWord = XSave->StatusWord;
-@@ -297,7 +302,9 @@ void StoreWowContextFromState(WOW64_CONTEXT* Context) {
+@@ -378,7 +384,9 @@ void StoreWowContextFromState(WOW64_CONTEXT* Context) {
  }
  
  void FlushThreadStateContext() {
@@ -189,7 +191,7 @@ index 45541b8..e1934fd 100644
  }
  
  void ReconstructThreadState(CONTEXT* Context) {
-@@ -331,11 +338,7 @@ WOW64_CONTEXT* ReconstructWowContext(CONTEXT* Context) {
+@@ -412,11 +420,7 @@ WOW64_CONTEXT* ReconstructWowContext(CONTEXT* Context) {
    }
  
    WOW64_CONTEXT* WowContext = GetWow64Context();
@@ -202,7 +204,7 @@ index 45541b8..e1934fd 100644
    return WowContext;
  }
  
-@@ -379,12 +382,17 @@ bool HandleSuspendInterrupt(CONTEXT* Context) {
+@@ -460,12 +464,17 @@ bool HandleSuspendInterrupt(CONTEXT* Context) {
  
    // Since interrupts only happen at the start of blocks, the reconstructed state should be entirely accurate
    ReconstructThreadState(Context);
@@ -221,26 +223,37 @@ index 45541b8..e1934fd 100644
    // Adjust context to return to the dispatcher, reloading SRA from thread state
    const auto& Config = SignalDelegator->GetConfig();
    Context->Pc = Config.AbsoluteLoopTopAddressFillSRA;
-@@ -793,6 +801,7 @@ bool BTCpuResetToConsistentStateImpl(EXCEPTION_POINTERS* Ptrs) {
-   LogMan::Msg::DFmt("pc: {:X} eip: {:X} code: {:X}", Context->Pc, WowContext->Eip, Exception->ExceptionCode);
- 
-   auto& Fault = Thread->CurrentFrame->SynchronousFaultData;
+@@ -478,6 +487,7 @@ namespace Exception {
+ static void RaiseException(FEXCore::Core::InternalThreadState* Thread, const PEXCEPTION_RECORD Rec, WOW64_CONTEXT* GuestContext,
+                            FEXCore::Core::CpuStateFrame::SynchronousFaultDataStruct& Fault) {
+   auto FrontendData = GetFrontendThreadData(Thread);
 +  const bool HostFault = !Fault.FaultToTopAndGeneratedException;
    BOOL FirstChance = TRUE;
-   EXCEPTION_RECORD GuestException =
-     FEX::Windows::HandleGuestException(Fault, *Exception, WowContext->Eip, WowContext->Eax, WowContext->Ecx, FirstChance,
-@@ -800,6 +809,14 @@ bool BTCpuResetToConsistentStateImpl(EXCEPTION_POINTERS* Ptrs) {
-   if (GuestException.ExceptionCode == EXCEPTION_SINGLE_STEP) {
-     WowContext->EFlags &= ~(1 << FEXCore::X86State::RFLAG_TF_RAW_LOC);
+ 
+   // Needs to be stored in not a stack-variable otherwise WINE can overwrite it on NtRaiseException.
+@@ -486,8 +496,14 @@ static void RaiseException(FEXCore::Core::InternalThreadState* Thread, const PEX
+   if (Rec->ExceptionCode == EXCEPTION_SINGLE_STEP) {
+     GuestContext->EFlags &= ~(1 << FEXCore::X86State::RFLAG_TF_RAW_LOC);
    }
-+  if (const uint32_t Flags = HostFault ? FEX::Windows::MXCSRFlagsForFloatException(GuestException.ExceptionCode) : 0) {
+-  // wow64.dll will handle adjusting PC in the dispatched context after a breakpoint
+-
++  if (const uint32_t Flags = HostFault ? FEX::Windows::MXCSRFlagsForFloatException(FrontendData->TmpRecord.ExceptionCode) : 0) {
 +    // An unmasked SSE exception trapped on the host (the trap enables follow the guest's MXCSR masks in JIT code). x86
 +    // sets the flag in MXCSR, and 32-bit Windows reports every SIMD floating-point exception as
 +    // STATUS_FLOAT_MULTIPLE_TRAPS (measured on Windows Server 2022 and 2025; x64 programs get the specific code).
-+    reinterpret_cast<XSAVE_FORMAT*>(WowContext->ExtendedRegisters)->MxCsr |= Flags;
-+    GuestException.ExceptionCode = STATUS_FLOAT_MULTIPLE_TRAPS;
-+    GuestException.NumberParameters = 0;
++    reinterpret_cast<XSAVE_FORMAT*>(GuestContext->ExtendedRegisters)->MxCsr |= Flags;
++    FrontendData->TmpRecord.ExceptionCode = STATUS_FLOAT_MULTIPLE_TRAPS;
++    FrontendData->TmpRecord.NumberParameters = 0;
 +  }
-   // wow64.dll will handle adjusting PC in the dispatched context after a breakpoint
- 
    Context::UnlockJITContext();
+   NtRaiseException(&FrontendData->TmpRecord, GetTLS().EntryContext(), FirstChance);
+ }
+@@ -516,7 +516,7 @@ static void SynchronousExceptionHandler(FEXCore::Context::Context* CTX, FEXCore:
+   XSave->ControlWord = 0x27f;
+   XSave->MxCsr = 0x1f80;
+ 
+-  Context::StoreWowContextFromState(WowContext);
++  Context::FlushThreadStateContext();
+ 
+   EXCEPTION_RECORD Record = FEX::Windows::ReconstructExceptionRecordFromSynchronousFault(Frame->SynchronousFaultData);
+ 

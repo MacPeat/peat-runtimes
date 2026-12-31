@@ -29,10 +29,10 @@
     "note": "Installed under Wine's default emulator names, xtajit64.dll and xtajit.dll, with the Darwin build of FEX's Unix helper (fex/fexunixlib_darwin.cpp) beside ntdll.so. Hangover's own helper is Linux-only and its absence makes FEX issue raw Linux syscalls, which macOS answers with SIGKILL."
   },
   "fex-source": {
-    "name": "FEX 2610 source (MIT), built with fex/patches/ by build-arm64 (fex_build: source, the default)",
+    "name": "FEX 2612.1 (MIT), built with fex/patches/ by build-arm64 (fex_build: source, the default)",
     "url": "https://github.com/FEX-Emu/FEX.git",
-    "tag": "FEX-2610",
-    "commit": "14c92681f4d62cf84d901460e0358de09c8847a7",
+    "tag": "FEX-2612.1",
+    "commit": "89de358992ff7d14a789010f320d067866d9697d",
     "submodules": [
       "External/fmt",
       "External/range-v3",

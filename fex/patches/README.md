@@ -1,6 +1,6 @@
-# FEX 2610 patches, at a glance
+# FEX 2612.1 patches, at a glance
 
-Applied in order to FEX 2610 by `build-arm64.yml` (`fex_build: source`, the default) for the arm64 line's
+Applied in order to FEX 2612.1 by `build-arm64.yml` (`fex_build: source`, the default) for the arm64 line's
 `libarm64ecfex.dll` and `libwow64fex.dll`. Kinds are explained in the
 [top-level README](../../README.md#patches-at-a-glance). The details, measurements and what each one needs from
 Wine are in [`../README.md`](../README.md). None has been sent to FEX upstream yet.
@@ -52,3 +52,6 @@ compute different results. Without the switch every exit pays one load for the m
 
 0019 and 0020 were on by default when they were added. 0023 does not build FEX's own Linux helper as it stands (see
 its paragraph). With no switch set, 0023 behaves as 0001 to 0022.
+
+`0036` avoids a trapped CTR_EL0 read at startup on macOS. The Windows backend reads cache
+geometry from the registry. The extended CPUID leaf reports zero for this unavailable register.

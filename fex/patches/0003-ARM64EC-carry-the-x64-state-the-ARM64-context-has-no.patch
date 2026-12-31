@@ -8,14 +8,11 @@ The ARM64EC register mapping keeps the x87 registers but not the x87 control, st
 
 StoreStateToPackedECContext now also packs X13 = FCW | FSW << 16 | abridged FTW << 32, X14 = MXCSR | EFLAGS << 32 and X28 = a marker with flags (x87, YMM upper halves in V16-V31). These registers are reserved in ARM64EC code, so the values survive ntdll's conversion, and Wine's context_arm_to_x64 turns them into the x64 context (tagged in FltSave reserved bytes). LoadStateFromECContext reads the control words, the x87 registers in ST order and EFLAGS back from a tagged context, falling back to the old behaviour otherwise. RethrowGuestException clears TF and DF for the handler as x64 Windows does.
 ---
- Source/Windows/ARM64EC/Module.cpp | 137 +++++++++++++++++++++---------
- 1 file changed, 98 insertions(+), 39 deletions(-)
-
 diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
-index 3f5e23e..3b6b31c 100644
+index 3803723..2ebff14 100644
 --- a/Source/Windows/ARM64EC/Module.cpp
 +++ b/Source/Windows/ARM64EC/Module.cpp
-@@ -380,8 +380,54 @@ static bool HandleUnalignedAccess(const ThreadCPUArea CPUArea, ARM64_NT_CONTEXT&
+@@ -383,8 +383,55 @@ static bool HandleUnalignedAccess(const ThreadCPUArea CPUArea, ARM64_NT_CONTEXT&
    return Result.has_value();
  }
  
@@ -29,6 +26,7 @@ index 3f5e23e..3b6b31c 100644
 +constexpr uint64_t Marker = 0x4842583600000000ULL;
 +constexpr uint64_t FlagX87 = 0x1;
 +constexpr uint64_t FlagYMM = 0x2;
++static bool SupportsAVX;
 +constexpr uint64_t Tag = 0x6574617473343678ULL; // "x64state"
 +constexpr size_t TagOffset = offsetof(XSAVE_FORMAT, Reserved4) + 88;
 +
@@ -70,7 +68,7 @@ index 3f5e23e..3b6b31c 100644
  
    if ((Context.ContextFlags & CONTEXT_INTEGER) == CONTEXT_INTEGER) {
      // General register state
-@@ -439,27 +485,27 @@ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, C
+@@ -442,27 +489,27 @@ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, C
      } else {
        CTX->SetXMMRegistersFromState(Thread, reinterpret_cast<const __uint128_t*>(Context.FltSave.XmmRegisters), nullptr);
      }
@@ -114,7 +112,7 @@ index 3f5e23e..3b6b31c 100644
        State.AbridgedFTW = Context.FltSave.TagWord;
      }
    }
-@@ -520,28 +566,39 @@ static ARM64_NT_CONTEXT StoreStateToPackedECContext(FEXCore::Core::InternalThrea
+@@ -589,28 +636,39 @@ static ARM64_NT_CONTEXT StoreStateToPackedECContext(FEXCore::Core::InternalThrea
  
    CTX->ReconstructXMMRegisters(Thread, reinterpret_cast<__uint128_t*>(&ECContext.V[0]), reinterpret_cast<__uint128_t*>(&ECContext.V[16]));
  
@@ -164,16 +162,16 @@ index 3f5e23e..3b6b31c 100644
 +  ECContext.X13 = State.FCW | static_cast<uint64_t>(X64StateExtension::FSW(State)) << 16 | static_cast<uint64_t>(State.AbridgedFTW) << 32;
 +  ECContext.X14 = MXCSR | static_cast<uint64_t>(EFlags) << 32;
 +  ECContext.X28 = X64StateExtension::Marker | X64StateExtension::FlagX87;
-+  if (ECContext.ContextFlags & CONTEXT_ARM64_FEX_YMMSTATE & ~CONTEXT_ARM64) {
++  if (X64StateExtension::SupportsAVX) {
 +    ECContext.X28 |= X64StateExtension::FlagYMM;
 +  }
 +
    ECContext.Cpsr = 0;
    ECContext.Cpsr |= (EFlags & (1U << FEXCore::X86State::RFLAG_TF_RAW_LOC)) ? (1U << 21) : 0;
    ECContext.Cpsr |= (EFlags & (1U << FEXCore::X86State::RFLAG_OF_RAW_LOC)) ? (1U << 28) : 0;
-@@ -574,11 +631,10 @@ static void RethrowGuestException(const EXCEPTION_RECORD& Rec, ARM64_NT_CONTEXT&
-   ARM64_NT_CONTEXT GuestContext = StoreStateToPackedECContext(Thread, Context.Fpcr, Context.Fpsr);
-   LogMan::Msg::DFmt("pc: {:X} rip: {:X}", Context.Pc, GuestContext.Pc);
+@@ -646,11 +704,10 @@ static ARM64_NT_CONTEXT StoreStateToPackedECContext(FEXCore::Core::InternalThrea
+ static void RaiseException(FEXCore::Core::InternalThreadState* Thread, const EXCEPTION_RECORD& Rec, ARM64_NT_CONTEXT& GuestContext) {
+   auto& Fault = Thread->CurrentFrame->SynchronousFaultData;
  
 -  // X64 Windows always clears TF, DF and AF when handling an exception, restoring after.
 -  // Current ARM64EC windows can only restore NZCV+SS when returning from an exception and other flags are left untouched from the handler context.
@@ -186,7 +184,7 @@ index 3f5e23e..3b6b31c 100644
    CTX->SetFlagsFromCompactedEFLAGS(Thread, EFlags);
  
    BOOL FirstChance = TRUE;
-@@ -665,8 +721,11 @@ extern "C" void SyncThreadContext(CONTEXT* Context) {
+@@ -764,8 +821,11 @@ extern "C" void SyncThreadContext(CONTEXT* Context) {
                                                 (1U << FEXCore::X86State::RFLAG_ZF_RAW_LOC) | (1U << FEXCore::X86State::RFLAG_SF_RAW_LOC) |
                                                 (1U << FEXCore::X86State::RFLAG_TF_RAW_LOC)};
  
@@ -200,3 +198,11 @@ index 3f5e23e..3b6b31c 100644
    Exception::LoadStateFromECContext(Thread, *Context);
  }
  
+@@ -806,6 +866,7 @@ NTSTATUS ProcessInit() {
+   {
+     auto HostFeatures =
+       FEX::Windows::CPUFeatures::FetchHostFeatures(IsWine, FEXCore::HostFeatures::HostTypeEnum::Arm64ec, FEX::Windows::UnixLib::GetPID());
++    Exception::X64StateExtension::SupportsAVX = HostFeatures.SupportsAVX();
+     CTX = FEXCore::Context::Context::CreateNewContext(HostFeatures);
+     CTX->SetCPUIDHostFeatures(FEX::Windows::FetchCPUFeatures().GetCPUIDFeatureRegisters());
+   }

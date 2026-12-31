@@ -31,38 +31,11 @@ GetFPCR and SetFPCR are volatile. Opt-out: FEX_HOSTFEATURES=disablefloatexceptio
 (macOS reports an FP trap as SIGILL with ESR EC 0x2c) is highball-engine patches-arm64/0022.
 Measured with fpexc.c on an M4 (2026-10-10): 14 passed and 43 failed before, 134 and 9 after.
 ---
- CodeEmitter/CodeEmitter/Emitter.h             |  1 +
- CodeEmitter/CodeEmitter/ScalarOps.inl         | 12 +++
- .../Source/Interface/Config/Config.json.in    |  2 +
- .../Core/ArchHelpers/Arm64Emitter.cpp         | 33 +++++++-
- FEXCore/Source/Interface/Core/Core.cpp        | 27 ++++++-
- .../Core/Interpreter/Fallbacks/F80Fallbacks.h | 41 +++++++++-
- FEXCore/Source/Interface/Core/JIT/ALUOps.cpp  |  6 +-
- FEXCore/Source/Interface/Core/JIT/JIT.cpp     |  1 +
- FEXCore/Source/Interface/Core/JIT/JITClass.h  | 26 ++++++
- FEXCore/Source/Interface/Core/JIT/MiscOps.cpp | 40 +++++++++
- .../Source/Interface/Core/JIT/VectorOps.cpp   | 18 +++++
- .../Source/Interface/Core/OpcodeDispatcher.h  | 13 +--
- .../Core/OpcodeDispatcher/AVX_128.cpp         |  4 +-
- .../Core/OpcodeDispatcher/BaseTables.h        |  2 +-
- .../Core/OpcodeDispatcher/SecondaryTables.h   |  6 +-
- .../Core/OpcodeDispatcher/Vector.cpp          | 18 ++---
- .../Interface/Core/OpcodeDispatcher/X87.cpp   | 81 ++++++++++++++++++-
- .../Interface/Core/X86Tables/VEXTables.cpp    | 16 ++--
- FEXCore/Source/Interface/IR/IR.json           |  9 ++-
- .../include/FEXCore/Core/SignalDelegator.h    |  2 +
- Source/Common/HostFeatures.cpp                |  7 +-
- Source/Windows/ARM64EC/Module.S               |  2 +
- Source/Windows/ARM64EC/Module.cpp             | 64 ++++++++++++---
- Source/Windows/Common/Exception.h             | 53 +++++++++++-
- Source/Windows/WOW64/Module.cpp               |  3 +-
- 25 files changed, 436 insertions(+), 51 deletions(-)
-
 diff --git a/CodeEmitter/CodeEmitter/Emitter.h b/CodeEmitter/CodeEmitter/Emitter.h
-index 001adcb..207890d 100644
+index 8c28905..5c489a6 100644
 --- a/CodeEmitter/CodeEmitter/Emitter.h
 +++ b/CodeEmitter/CodeEmitter/Emitter.h
-@@ -361,6 +361,7 @@ enum class SystemRegister : uint32_t {
+@@ -368,6 +368,7 @@ enum class SystemRegister : uint32_t {
    RNDRRS = GenSystemReg<0b11, 0b011, 0b0010, 0b0100, 0b001>,
    NZCV = GenSystemReg<0b11, 0b011, 0b0100, 0b0010, 0b000>,
    FPCR = GenSystemReg<0b11, 0b011, 0b0100, 0b0100, 0b000>,
@@ -94,10 +67,10 @@ index 504ad81..e530512 100644
    void fcmp(SRegister rn) {
      FloatCompare(0, 0, 0b00, 0b00, 0b01000, rn.V(), VReg::v0);
 diff --git a/FEXCore/Source/Interface/Config/Config.json.in b/FEXCore/Source/Interface/Config/Config.json.in
-index 938377f..a71854b 100644
+index 6bd89a1..1636e07 100644
 --- a/FEXCore/Source/Interface/Config/Config.json.in
 +++ b/FEXCore/Source/Interface/Config/Config.json.in
-@@ -54,6 +54,8 @@
+@@ -69,6 +69,8 @@
            "DISABLEAVX": "disableavx",
            "ENABLEAFP": "enableafp",
            "DISABLEAFP": "disableafp",
@@ -107,7 +80,7 @@ index 938377f..a71854b 100644
            "DISABLELRCPC": "disablelrcpc",
            "ENABLELRCPC2": "enablelrcpc2",
 diff --git a/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.cpp b/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.cpp
-index 3ebadb5..d4bfc23 100644
+index 09828be..f21d272 100644
 --- a/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.cpp
 +++ b/FEXCore/Source/Interface/Core/ArchHelpers/Arm64Emitter.cpp
 @@ -636,10 +636,14 @@ void Arm64Emitter::PopCalleeSavedRegisters() {
@@ -168,7 +141,7 @@ index 3ebadb5..d4bfc23 100644
    }
  #endif
 diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/Core/Core.cpp
-index 63280a4..9f0c0af 100644
+index 9340b62..8ebb77b 100644
 --- a/FEXCore/Source/Interface/Core/Core.cpp
 +++ b/FEXCore/Source/Interface/Core/Core.cpp
 @@ -75,9 +75,28 @@ $end_info$
@@ -200,7 +173,7 @@ index 63280a4..9f0c0af 100644
  namespace FEXCore::Context {
  ContextImpl::ContextImpl(const FEXCore::HostFeatures& Features)
    : HostFeatures {Features}
-@@ -637,7 +656,10 @@ ContextImpl::GenerateIR(FEXCore::Core::InternalThreadState* Thread, uint64_t Gue
+@@ -640,7 +659,10 @@ ContextImpl::GenerateIR(FEXCore::Core::InternalThreadState* Thread, uint64_t Gue
          // that more explicitly later.
          Thread->OpDispatcher->FlushRegisterCache(true);
  
@@ -212,7 +185,7 @@ index 63280a4..9f0c0af 100644
            Thread->OpDispatcher->_GuestOpcode(InstAddress - GuestRIP);
          }
  
-@@ -689,6 +711,9 @@ ContextImpl::GenerateIR(FEXCore::Core::InternalThreadState* Thread, uint64_t Gue
+@@ -692,6 +714,9 @@ ContextImpl::GenerateIR(FEXCore::Core::InternalThreadState* Thread, uint64_t Gue
            }
  
            Thread->OpDispatcher->SetForceTSO(ForceTSO);
@@ -297,10 +270,10 @@ index 5c0e656..67c1ded 100644
    }
  };
 diff --git a/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp b/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp
-index b65bf80..da361f9 100644
+index 7d553cd..9bc1c50 100644
 --- a/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp
 +++ b/FEXCore/Source/Interface/Core/JIT/ALUOps.cpp
-@@ -1501,7 +1501,11 @@ DEF_OP(FCmp) {
+@@ -1680,7 +1680,11 @@ DEF_OP(FCmp) {
    ARMEmitter::VRegister Scalar1 = GetVReg(Op->Scalar1);
    ARMEmitter::VRegister Scalar2 = GetVReg(Op->Scalar2);
  
@@ -314,11 +287,11 @@ index b65bf80..da361f9 100644
  
  } // namespace FEXCore::CPU
 diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
-index ef7e332..cd0e052 100644
+index fa9c8c8..eca6b0d 100644
 --- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
 +++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
-@@ -656,6 +656,7 @@ Arm64JITCore::Arm64JITCore(FEXCore::Context::ContextImpl* ctx, FEXCore::Core::In
-   , HostSupportsAVX256 {ctx->HostFeatures.SupportsAVX && ctx->HostFeatures.SupportsSVE256}
+@@ -630,6 +630,7 @@ Arm64JITCore::Arm64JITCore(FEXCore::Context::ContextImpl* ctx, FEXCore::Core::In
+   , HostSupportsAVX256 {ctx->HostFeatures.SupportsAVX() && ctx->HostFeatures.SupportsSVE256()}
    , HostSupportsRPRES {ctx->HostFeatures.SupportsRPRES != 0}
    , HostSupportsAFP {ctx->HostFeatures.SupportsAFP != 0}
 +  , HostSupportsFloatExceptions {ctx->HostFeatures.SupportsFloatExceptions != 0}
@@ -326,7 +299,7 @@ index ef7e332..cd0e052 100644
    , TempCodeBufferAllocator(ctx->CPUBackendAllocator, 0) {
  
 diff --git a/FEXCore/Source/Interface/Core/JIT/JITClass.h b/FEXCore/Source/Interface/Core/JIT/JITClass.h
-index 17e7691..e3f9093 100644
+index 5528685..ec87a2c 100644
 --- a/FEXCore/Source/Interface/Core/JIT/JITClass.h
 +++ b/FEXCore/Source/Interface/Core/JIT/JITClass.h
 @@ -69,6 +69,32 @@ private:
@@ -360,25 +333,13 @@ index 17e7691..e3f9093 100644
 +    (void)Bind(Skip);
 +  }
  
-   struct RestartOptions {
-     enum class Control : uint64_t {
+   bool HostSupportsSVE() const {
+     return HostSupportsSVE128 || HostSupportsSVE256;
 diff --git a/FEXCore/Source/Interface/Core/JIT/MiscOps.cpp b/FEXCore/Source/Interface/Core/JIT/MiscOps.cpp
-index 6e8df95..20300fd 100644
+index d15ef9a..b58231d 100644
 --- a/FEXCore/Source/Interface/Core/JIT/MiscOps.cpp
 +++ b/FEXCore/Source/Interface/Core/JIT/MiscOps.cpp
-@@ -89,6 +89,11 @@ DEF_OP(Break) {
-     ldr(TMP1, STATE, offsetof(FEXCore::Core::CpuStateFrame, Pointers.GuestSignal_SIGSEGV));
-     br(TMP1);
-     break;
-+  case Core::FAULT_SIGFPE:
-+    // x87 #MF: raised through the trap trampoline, the frontend reads the reason from SynchronousFaultData
-+    ldr(TMP1, STATE, offsetof(FEXCore::Core::CpuStateFrame, Pointers.GuestSignal_SIGTRAP));
-+    br(TMP1);
-+    break;
-   default:
-     ldr(TMP1, STATE, offsetof(FEXCore::Core::CpuStateFrame, Pointers.GuestSignal_SIGTRAP));
-     br(TMP1);
-@@ -117,11 +122,33 @@ DEF_OP(GetRoundingMode) {
+@@ -107,11 +107,33 @@ DEF_OP(GetRoundingMode) {
    bfi(ARMEmitter::Size::i64Bit, Dst, TMP1, 30, 2);
  }
  
@@ -412,7 +373,7 @@ index 6e8df95..20300fd 100644
    // As above, setup the rounding flags in [31:30]
    rbit(ARMEmitter::Size::i32Bit, TMP2, Src);
    // and extract
-@@ -144,6 +171,19 @@ DEF_OP(SetRoundingMode) {
+@@ -134,6 +156,19 @@ DEF_OP(SetRoundingMode) {
      bfxil(ARMEmitter::Size::i64Bit, TMP1, MXCSR, 6, 1);
    }
  
@@ -433,7 +394,7 @@ index 6e8df95..20300fd 100644
    msr(ARMEmitter::SystemRegister::FPCR, TMP1);
  }
 diff --git a/FEXCore/Source/Interface/Core/JIT/VectorOps.cpp b/FEXCore/Source/Interface/Core/JIT/VectorOps.cpp
-index 43e38d8..c6d8c28 100644
+index a88beab..11c47c3 100644
 --- a/FEXCore/Source/Interface/Core/JIT/VectorOps.cpp
 +++ b/FEXCore/Source/Interface/Core/JIT/VectorOps.cpp
 @@ -513,6 +513,8 @@ DEF_OP(VFSqrtScalarInsert) {
@@ -467,7 +428,7 @@ index 43e38d8..c6d8c28 100644
  }
  
  DEF_OP(VFToFScalarInsert) {
-@@ -1527,6 +1533,8 @@ DEF_OP(VFMax) {
+@@ -1536,6 +1542,8 @@ DEF_OP(VFMax) {
  
  DEF_OP(VFRecp) {
    const auto Op = IROp->C<IR::IROp_VFRecp>();
@@ -476,7 +437,7 @@ index 43e38d8..c6d8c28 100644
    const auto OpSize = IROp->Size;
  
    const auto ElementSize = Op->Header.ElementSize;
-@@ -1597,10 +1605,13 @@ DEF_OP(VFRecp) {
+@@ -1606,10 +1614,13 @@ DEF_OP(VFRecp) {
        fdiv(SubRegSize.Vector, Dst.Q(), VTMP1.Q(), Vector.Q());
      }
    }
@@ -490,7 +451,7 @@ index 43e38d8..c6d8c28 100644
    const auto OpSize = IROp->Size;
    const auto ElementSize = Op->Header.ElementSize;
  
-@@ -1637,10 +1648,13 @@ DEF_OP(VFRecpPrecision) {
+@@ -1646,10 +1657,13 @@ DEF_OP(VFRecpPrecision) {
      fmov(SubRegSize.Vector, VTMP1.Q(), 1.0f);
      fdiv(SubRegSize.Vector, Dst.Q(), VTMP1.Q(), Vector.Q());
    }
@@ -504,7 +465,7 @@ index 43e38d8..c6d8c28 100644
    const auto OpSize = IROp->Size;
  
    const auto ElementSize = Op->Header.ElementSize;
-@@ -1706,10 +1720,13 @@ DEF_OP(VFRSqrt) {
+@@ -1715,10 +1729,13 @@ DEF_OP(VFRSqrt) {
        fdiv(SubRegSize.Vector, Dst.Q(), VTMP1.Q(), VTMP2.Q());
      }
    }
@@ -518,7 +479,7 @@ index 43e38d8..c6d8c28 100644
    const auto OpSize = IROp->Size;
    const auto ElementSize = Op->Header.ElementSize;
  
-@@ -1750,6 +1767,7 @@ DEF_OP(VFRSqrtPrecision) {
+@@ -1759,6 +1776,7 @@ DEF_OP(VFRSqrtPrecision) {
      fsqrt(SubRegSize.Vector, VTMP2.Q(), Vector.Q());
      fdiv(SubRegSize.Vector, Dst.Q(), VTMP1.Q(), VTMP2.Q());
    }
@@ -527,10 +488,10 @@ index 43e38d8..c6d8c28 100644
  
  DEF_OP(VNot) {
 diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
-index 71766e0..14044cc 100644
+index d3e523d..ce79738 100644
 --- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
 +++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.h
-@@ -746,6 +746,9 @@ public:
+@@ -756,6 +756,9 @@ public:
    void X87FLDCW(OpcodeArgs);
    void X87FNSAVE(OpcodeArgs);
    void X87FNSTENV(OpcodeArgs);
@@ -540,7 +501,7 @@ index 71766e0..14044cc 100644
    void X87FNSTSW(OpcodeArgs, bool DestRAX);
    void X87FRSTOR(OpcodeArgs);
    void X87FSTCW(OpcodeArgs);
-@@ -786,7 +789,7 @@ public:
+@@ -797,7 +800,7 @@ public:
    void XSaveOp(OpcodeArgs);
  
    void PAlignrOp(OpcodeArgs);
@@ -549,7 +510,7 @@ index 71766e0..14044cc 100644
    void LDMXCSR(OpcodeArgs);
    void STMXCSR(OpcodeArgs);
  
-@@ -969,7 +972,7 @@ public:
+@@ -1042,7 +1045,7 @@ public:
    void AVX128_VPACKUS(OpcodeArgs, IR::OpSize ElementSize);
    Ref AVX128_PSIGNImpl(IR::OpSize ElementSize, Ref Src1, Ref Src2);
    void AVX128_VPSIGN(OpcodeArgs, IR::OpSize ElementSize);
@@ -558,7 +519,7 @@ index 71766e0..14044cc 100644
    void AVX128_VectorScalarInsertALU(OpcodeArgs, FEXCore::IR::IROps IROp, IR::OpSize ElementSize);
    void AVX128_VFCMP(OpcodeArgs, IR::OpSize ElementSize);
    void AVX128_InsertScalarFCMP(OpcodeArgs, IR::OpSize ElementSize);
-@@ -2183,10 +2186,10 @@ private:
+@@ -2342,10 +2345,10 @@ private:
    }
  
    // Compares two floats and sets flags for a COMISS instruction
@@ -573,7 +534,7 @@ index 71766e0..14044cc 100644
      ComissFlags();
    }
 diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher/AVX_128.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher/AVX_128.cpp
-index 0079f63..82ca74d 100644
+index d140a9a..3e066fa 100644
 --- a/FEXCore/Source/Interface/Core/OpcodeDispatcher/AVX_128.cpp
 +++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher/AVX_128.cpp
 @@ -629,7 +629,7 @@ void OpDispatchBuilder::AVX128_VPSIGN(OpcodeArgs, IR::OpSize ElementSize) {
@@ -608,7 +569,7 @@ index e328c40..0049361 100644
    {0x9D, 1, &OpDispatchBuilder::POPFOp},
    {0x9E, 1, &OpDispatchBuilder::SAHFOp},
 diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher/SecondaryTables.h b/FEXCore/Source/Interface/Core/OpcodeDispatcher/SecondaryTables.h
-index c2affd4..f4dfe89 100644
+index 202ad7d..58d6d70 100644
 --- a/FEXCore/Source/Interface/Core/OpcodeDispatcher/SecondaryTables.h
 +++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher/SecondaryTables.h
 @@ -58,7 +58,8 @@ constexpr DispatchTableEntry OpDispatch_TwoByteOpTable[] = {
@@ -621,7 +582,7 @@ index c2affd4..f4dfe89 100644
    {0x50, 1, &OpDispatchBuilder::Bind<&OpDispatchBuilder::MOVMSKOp, OpSize::i32Bit>},
    {0x51, 1, &OpDispatchBuilder::Bind<&OpDispatchBuilder::VectorUnaryOp, IR::OP_VFSQRT, OpSize::i32Bit>},
    {0x52, 1, &OpDispatchBuilder::Bind<&OpDispatchBuilder::VectorUnaryOp, IR::OP_VFRSQRT, OpSize::i32Bit>},
-@@ -219,7 +220,8 @@ constexpr DispatchTableEntry OpDispatch_SecondaryOpSizeModTables[] = {
+@@ -221,7 +222,8 @@ constexpr DispatchTableEntry OpDispatch_SecondaryOpSizeModTables[] = {
    {0x2B, 1, &OpDispatchBuilder::Bind<&OpDispatchBuilder::MOVVectorNTOp, false>},
    {0x2C, 1, &OpDispatchBuilder::Bind<&OpDispatchBuilder::XMM_To_MMX_Vector_CVT_Float_To_Int, OpSize::i64Bit, false>},
    {0x2D, 1, &OpDispatchBuilder::Bind<&OpDispatchBuilder::XMM_To_MMX_Vector_CVT_Float_To_Int, OpSize::i64Bit, true>},
@@ -632,10 +593,10 @@ index c2affd4..f4dfe89 100644
    {0x50, 1, &OpDispatchBuilder::Bind<&OpDispatchBuilder::MOVMSKOp, OpSize::i64Bit>},
    {0x51, 1, &OpDispatchBuilder::Bind<&OpDispatchBuilder::VectorUnaryOp, IR::OP_VFSQRT, OpSize::i64Bit>},
 diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher/Vector.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher/Vector.cpp
-index 37de3a0..89771fb 100644
+index b51933d..35b8049 100644
 --- a/FEXCore/Source/Interface/Core/OpcodeDispatcher/Vector.cpp
 +++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher/Vector.cpp
-@@ -3164,10 +3164,10 @@ void OpDispatchBuilder::SaveAVXState(Ref MemBase) {
+@@ -3178,10 +3178,10 @@ void OpDispatchBuilder::SaveAVXState(Ref MemBase) {
  
  Ref OpDispatchBuilder::GetMXCSR() {
    Ref MXCSR = _LoadContextGPR(OpSize::i32Bit, offsetof(FEXCore::Core::CPUState, mxcsr));
@@ -649,7 +610,7 @@ index 37de3a0..89771fb 100644
  }
  
  void OpDispatchBuilder::FXRStoreOp(OpcodeArgs) {
-@@ -3292,11 +3292,9 @@ void OpDispatchBuilder::RestoreSSEState(Ref MemBase) {
+@@ -3312,11 +3312,9 @@ void OpDispatchBuilder::RestoreSSEState(Ref MemBase) {
  }
  
  void OpDispatchBuilder::RestoreMXCSRState(Ref MXCSR) {
@@ -664,7 +625,7 @@ index 37de3a0..89771fb 100644
    Ref RoundingMode = _Bfe(OpSize::i32Bit, 3, 13, MXCSR);
    _SetRoundingMode(RoundingMode, true, MXCSR);
  }
-@@ -3391,12 +3389,12 @@ void OpDispatchBuilder::VPALIGNROp(OpcodeArgs) {
+@@ -3411,12 +3409,12 @@ void OpDispatchBuilder::VPALIGNROp(OpcodeArgs) {
    StoreResultFPR(Op, Result);
  }
  
@@ -680,10 +641,10 @@ index 37de3a0..89771fb 100644
  
  void OpDispatchBuilder::LDMXCSR(OpcodeArgs) {
 diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp
-index 1c3d690..cb8d757 100644
+index 7cb516d..1fdc58f 100644
 --- a/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp
 +++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher/X87.cpp
-@@ -432,6 +432,14 @@ Ref OpDispatchBuilder::ReconstructX87StateFromFSW_Helper(Ref FSW) {
+@@ -450,6 +450,14 @@ Ref OpDispatchBuilder::ReconstructX87StateFromFSW_Helper(Ref FSW) {
    SetRFLAG<FEXCore::X86State::X87FLAG_C2_LOC>(C2);
    SetRFLAG<FEXCore::X86State::X87FLAG_C3_LOC>(C3);
    SetRFLAG<FEXCore::X86State::X87FLAG_IE_LOC>(IE);
@@ -698,7 +659,7 @@ index 1c3d690..cb8d757 100644
    return Top;
  }
  
-@@ -610,6 +618,8 @@ void OpDispatchBuilder::X87FLDCW(OpcodeArgs) {
+@@ -635,6 +643,8 @@ void OpDispatchBuilder::X87FLDCW(OpcodeArgs) {
    _StackForceSlow();
    Ref NewFCW = LoadSourceGPR(Op, Op->Src[0], Op->Flags);
    _StoreContextGPR(OpSize::i16Bit, NewFCW, offsetof(FEXCore::Core::CPUState, FCW));
@@ -707,7 +668,7 @@ index 1c3d690..cb8d757 100644
  }
  
  void OpDispatchBuilder::FXCH(OpcodeArgs) {
-@@ -762,9 +772,61 @@ Ref OpDispatchBuilder::ReconstructFSW_Helper(Ref T) {
+@@ -793,9 +803,61 @@ Ref OpDispatchBuilder::ReconstructFSW_Helper(Ref T) {
    auto IE = GetRFLAG(FEXCore::X86State::X87FLAG_IE_LOC);
    FSW = _Or(OpSize::i64Bit, FSW, IE);
  
@@ -769,7 +730,7 @@ index 1c3d690..cb8d757 100644
  // Store Status Word
  // There's no load Status Word instruction but you can load it through frstor
  // or fldenv.
-@@ -779,8 +841,16 @@ void OpDispatchBuilder::X87FNSTSW(OpcodeArgs, bool DestRAX) {
+@@ -810,8 +872,16 @@ void OpDispatchBuilder::X87FNSTSW(OpcodeArgs, bool DestRAX) {
  }
  
  void OpDispatchBuilder::FNCLEX(OpcodeArgs) {
@@ -788,10 +749,10 @@ index 1c3d690..cb8d757 100644
  }
  
  void OpDispatchBuilder::FNINIT(OpcodeArgs) {
-@@ -809,6 +879,13 @@ void OpDispatchBuilder::FNINIT(OpcodeArgs) {
-   SetRFLAG<FEXCore::X86State::X87FLAG_C2_LOC>(Zero);
-   SetRFLAG<FEXCore::X86State::X87FLAG_C3_LOC>(Zero);
-   SetRFLAG<FEXCore::X86State::X87FLAG_IE_LOC>(Zero);
+@@ -843,6 +913,13 @@ void OpDispatchBuilder::FNINIT(OpcodeArgs) {
+ 
+   // fninit resets the FIP.
+   _StoreContextGPR(OpSize::i64Bit, _Constant(0), offsetof(FEXCore::Core::CPUState, FIP));
 +  SetRFLAG<FEXCore::X86State::X87FLAG_DE_LOC>(Zero);
 +  SetRFLAG<FEXCore::X86State::X87FLAG_ZE_LOC>(Zero);
 +  SetRFLAG<FEXCore::X86State::X87FLAG_OE_LOC>(Zero);
@@ -803,7 +764,7 @@ index 1c3d690..cb8d757 100644
  
  void OpDispatchBuilder::X87FFREE(OpcodeArgs) {
 diff --git a/FEXCore/Source/Interface/Core/X86Tables/VEXTables.cpp b/FEXCore/Source/Interface/Core/X86Tables/VEXTables.cpp
-index 4aa60b4..18e22b3 100644
+index db8bb77..544d86c 100644
 --- a/FEXCore/Source/Interface/Core/X86Tables/VEXTables.cpp
 +++ b/FEXCore/Source/Interface/Core/X86Tables/VEXTables.cpp
 @@ -62,10 +62,10 @@ namespace AVX128 {
@@ -821,7 +782,7 @@ index 4aa60b4..18e22b3 100644
  
      {OPD(1, 0b00, 0x50), 1, &OpDispatchBuilder::Bind<&OpDispatchBuilder::AVX128_MOVMSK, OpSize::i32Bit>},
      {OPD(1, 0b01, 0x50), 1, &OpDispatchBuilder::Bind<&OpDispatchBuilder::AVX128_MOVMSK, OpSize::i64Bit>},
-@@ -513,10 +513,10 @@ namespace AVX256 {
+@@ -536,10 +536,10 @@ namespace AVX256 {
      {OPD(1, 0b10, 0x2D), 1, &OpDispatchBuilder::Bind<&OpDispatchBuilder::CVTFPR_To_GPR, OpSize::i32Bit, true>},
      {OPD(1, 0b11, 0x2D), 1, &OpDispatchBuilder::Bind<&OpDispatchBuilder::CVTFPR_To_GPR, OpSize::i64Bit, true>},
  
@@ -837,7 +798,7 @@ index 4aa60b4..18e22b3 100644
      {OPD(1, 0b00, 0x50), 1, &OpDispatchBuilder::Bind<&OpDispatchBuilder::MOVMSKOp, OpSize::i32Bit>},
      {OPD(1, 0b01, 0x50), 1, &OpDispatchBuilder::Bind<&OpDispatchBuilder::MOVMSKOp, OpSize::i64Bit>},
 diff --git a/FEXCore/Source/Interface/IR/IR.json b/FEXCore/Source/Interface/IR/IR.json
-index 8805200..16954a0 100644
+index 4b79cf3..1d74d7a 100644
 --- a/FEXCore/Source/Interface/IR/IR.json
 +++ b/FEXCore/Source/Interface/IR/IR.json
 @@ -219,6 +219,12 @@
@@ -853,7 +814,7 @@ index 8805200..16954a0 100644
  
        "SetRoundingMode GPR:$RoundMode, i1:$SetDAZ, GPR:$MXCSR": {
          "Desc": ["Sets the current rounding mode options for the thread"
-@@ -1646,8 +1652,9 @@
+@@ -1652,8 +1658,9 @@
          "DestSize": "DestElementSize"
        },
  
@@ -882,10 +843,10 @@ index 4386f0c..7063b18 100644
    };
  } // namespace Core
 diff --git a/Source/Common/HostFeatures.cpp b/Source/Common/HostFeatures.cpp
-index 858d76d..3b82e2d 100644
+index f95b0b7..f3cf413 100644
 --- a/Source/Common/HostFeatures.cpp
 +++ b/Source/Common/HostFeatures.cpp
-@@ -320,12 +320,14 @@ void FEX::CPUFeatures::FillFeatureFlags() {
+@@ -358,12 +358,14 @@ void FEX::CPUFeatures::FillFeatureFlags() {
  #ifdef ARCHITECTURE_arm64
  static uint32_t GetFPCR() {
    uint64_t Result {};
@@ -902,16 +863,16 @@ index 858d76d..3b82e2d 100644
  }
  
  #endif
-@@ -356,6 +358,7 @@ static void OverrideFeatures(FEXCore::HostFeatures* Features, uint64_t ForceSVEW
-   ENABLE_DISABLE_OPTION(SupportsAVX, AVX, AVX);
-   ENABLE_DISABLE_OPTION(SupportsSVE128, SVE, SVE);
+@@ -394,6 +396,7 @@ static void OverrideFeatures(FEXCore::HostFeatures* Features, uint64_t ForceSVEW
+   ENABLE_DISABLE_OPTION(SupportsAVXInst, AVX, AVX);
+   ENABLE_DISABLE_OPTION(ProcessFeatures.SupportsSVE128, SVE, SVE);
    ENABLE_DISABLE_OPTION(SupportsAFP, AFP, AFP);
 +  ENABLE_DISABLE_OPTION(SupportsFloatExceptions, FloatExceptions, FLOATEXCEPTIONS);
    ENABLE_DISABLE_OPTION(SupportsRCPC, LRCPC, LRCPC);
    ENABLE_DISABLE_OPTION(SupportsTSOImm9, LRCPC2, LRCPC2);
    ENABLE_DISABLE_OPTION(SupportsCSSC, CSSC, CSSC);
 diff --git a/Source/Windows/ARM64EC/Module.S b/Source/Windows/ARM64EC/Module.S
-index 2489e65..deee6c3 100644
+index ce36c1d..6961cf3 100644
 --- a/Source/Windows/ARM64EC/Module.S
 +++ b/Source/Windows/ARM64EC/Module.S
 @@ -58,6 +58,8 @@ ExitFunctionEC:
@@ -924,10 +885,10 @@ index 2489e65..deee6c3 100644
    ldr x17, [x18, #0x1788] // TEB->ChpeV2CpuAreaInfo
    strb wzr, [x17, #0x0] // ChpeV2CpuAreaInfo->InSimulation
 diff --git a/Source/Windows/ARM64EC/Module.cpp b/Source/Windows/ARM64EC/Module.cpp
-index 633f252..d031d77 100644
+index 476f972..bce5024 100644
 --- a/Source/Windows/ARM64EC/Module.cpp
 +++ b/Source/Windows/ARM64EC/Module.cpp
-@@ -441,14 +441,27 @@ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, C
+@@ -444,14 +444,27 @@ static void LoadStateFromECContext(FEXCore::Core::InternalThreadState* Thread, C
      }
      memcpy(State.mm, Context.FltSave.FloatRegisters, sizeof(State.mm));
  
@@ -961,9 +922,9 @@ index 633f252..d031d77 100644
 +      State.AbridgedFTW = Context.FltSave.TagWord;
 +    }
    }
- }
  
-@@ -536,7 +549,15 @@ static ARM64_NT_CONTEXT StoreStateToPackedECContext(FEXCore::Core::InternalThrea
+   // TODO: These are super incorrect for debug registers.
+@@ -605,7 +618,15 @@ static ARM64_NT_CONTEXT StoreStateToPackedECContext(FEXCore::Core::InternalThrea
    ECContext.Cpsr |= (EFlags & (1U << FEXCore::X86State::RFLAG_ZF_RAW_LOC)) ? (1U << 30) : 0;
    ECContext.Cpsr |= (EFlags & (1U << FEXCore::X86State::RFLAG_SF_RAW_LOC)) ? (1U << 31) : 0;
  
@@ -979,8 +940,8 @@ index 633f252..d031d77 100644
 +  ECContext.Fpcr = GuestFPCR;
    ECContext.Fpsr = FPSR;
  
-   return ECContext;
-@@ -561,7 +582,18 @@ static void RethrowGuestException(const EXCEPTION_RECORD& Rec, ARM64_NT_CONTEXT&
+   // TODO: These are super incorrect for debug registers.
+@@ -633,7 +654,18 @@ static void RaiseException(FEXCore::Core::InternalThreadState* Thread, const EXC
    CTX->SetFlagsFromCompactedEFLAGS(Thread, EFlags);
  
    BOOL FirstChance = TRUE;
@@ -1000,8 +961,8 @@ index 633f252..d031d77 100644
    if (GuestRec.ExceptionCode == EXCEPTION_SINGLE_STEP) {
      GuestContext.Cpsr &= ~(1 << 21); // PSTATE.SS
    } else if (GuestRec.ExceptionCode == EXCEPTION_BREAKPOINT) {
-@@ -788,6 +820,18 @@ bool ResetToConsistentStateImpl(const ThreadCPUArea CPUArea, EXCEPTION_RECORD* E
-     return true;
+@@ -944,6 +976,18 @@ bool ResetToConsistentStateImpl(const ThreadCPUArea CPUArea, EXCEPTION_RECORD* E
+     NtTerminateProcess(NtCurrentProcess(), 0x42);
    }
  
 +  if (!IsJIT && (NativeContext->Fpcr & 0x9f00) && FEX::Windows::MXCSRFlagsForFloatException(Exception->ExceptionCode) &&
@@ -1020,13 +981,20 @@ index 633f252..d031d77 100644
      LogMan::Msg::DFmt("Passing through exception");
      return false;
 diff --git a/Source/Windows/Common/Exception.h b/Source/Windows/Common/Exception.h
-index 1216223..8821d09 100644
+index 9e54a69..bc4c91f 100644
 --- a/Source/Windows/Common/Exception.h
 +++ b/Source/Windows/Common/Exception.h
-@@ -9,9 +9,44 @@
- #include <FEXCore/Debug/InternalThreadState.h>
+@@ -25,15 +25,51 @@ static inline EXCEPTION_RECORD ReconstructExceptionRecordFromSynchronousFault(FE
+     }
+     break;
+   case FEXCore::Core::FAULT_SIGSEGV: Record.ExceptionCode = EXCEPTION_ACCESS_VIOLATION; break;
++  case FEXCore::Core::FAULT_SIGFPE: break; // HandleGuestException decodes the pending guest flags.
+   default: ERROR_AND_DIE_FMT("Unknown fault signal"); break;
+   }
  
- namespace FEX::Windows {
+   return Record;
+ }
+ 
 +// MXCSR status flag(s) implied by a floating-point exception code (overflow and underflow results are also inexact), 0 for other codes
 +static inline uint32_t MXCSRFlagsForFloatException(DWORD Code) {
 +  switch (static_cast<NTSTATUS>(Code)) {
@@ -1069,7 +1037,7 @@ index 1216223..8821d09 100644
    EXCEPTION_RECORD Dst = Src;
    Dst.ExceptionAddress = reinterpret_cast<void*>(Rip);
  
-@@ -25,6 +60,22 @@ static inline EXCEPTION_RECORD HandleGuestException(FEXCore::Core::CpuStateFrame
+@@ -47,6 +83,22 @@ static inline EXCEPTION_RECORD HandleGuestException(FEXCore::Core::CpuStateFrame
  
    switch (Fault.Signal) {
    case FEXCore::Core::FAULT_SIGILL: Dst.ExceptionCode = EXCEPTION_ILLEGAL_INSTRUCTION; return Dst;
@@ -1093,16 +1061,16 @@ index 1216223..8821d09 100644
      switch (Fault.TrapNo) {
      case FEXCore::X86State::X86_TRAPNO_DB: Dst.ExceptionCode = EXCEPTION_SINGLE_STEP; return Dst;
 diff --git a/Source/Windows/WOW64/Module.cpp b/Source/Windows/WOW64/Module.cpp
-index 8c6b7f7..5c7b6b2 100644
+index c0a35ae..859d809 100644
 --- a/Source/Windows/WOW64/Module.cpp
 +++ b/Source/Windows/WOW64/Module.cpp
-@@ -792,7 +792,8 @@ bool BTCpuResetToConsistentStateImpl(EXCEPTION_POINTERS* Ptrs) {
-   auto& Fault = Thread->CurrentFrame->SynchronousFaultData;
+@@ -478,7 +478,8 @@ static void RaiseException(FEXCore::Core::InternalThreadState* Thread, const PEX
    BOOL FirstChance = TRUE;
-   EXCEPTION_RECORD GuestException =
--    FEX::Windows::HandleGuestException(Fault, *Exception, WowContext->Eip, WowContext->Eax, WowContext->Ecx, FirstChance);
-+    FEX::Windows::HandleGuestException(Fault, *Exception, WowContext->Eip, WowContext->Eax, WowContext->Ecx, FirstChance,
-+                                       FEX::Windows::X87PendingExceptions(Thread->CurrentFrame->State));
-   if (GuestException.ExceptionCode == EXCEPTION_SINGLE_STEP) {
-     WowContext->EFlags &= ~(1 << FEXCore::X86State::RFLAG_TF_RAW_LOC);
+ 
+   // Needs to be stored in not a stack-variable otherwise WINE can overwrite it on NtRaiseException.
+-  FrontendData->TmpRecord = FEX::Windows::HandleGuestException(Fault, *Rec, GuestContext->Eip, GuestContext->Eax, GuestContext->Ecx, FirstChance);
++  FrontendData->TmpRecord = FEX::Windows::HandleGuestException(Fault, *Rec, GuestContext->Eip, GuestContext->Eax, GuestContext->Ecx, FirstChance,
++                                                               FEX::Windows::X87PendingExceptions(Thread->CurrentFrame->State));
+   if (Rec->ExceptionCode == EXCEPTION_SINGLE_STEP) {
+     GuestContext->EFlags &= ~(1 << FEXCore::X86State::RFLAG_TF_RAW_LOC);
    }

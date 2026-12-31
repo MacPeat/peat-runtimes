@@ -65,3 +65,10 @@ Building the helper as AMD64 and running the same executable on x64 Wine gives *
 report no warnings. Context 546/0, memory 53/0, fibers 86/0, invalid-instruction context 108/0, expanded
 legacy context 1068/0 and call-checker 4/0 remain passing with the production PE ntdll restored. Native
 Windows references remain pending. These results do not establish FH6 gameplay support.
+
+## Signed long division
+
+Build `long-idiv.c` with the same x64 compiler as the dispatch probe. Run it in the
+test prefix to exercise the exact positive and negative 64-bit quotient limits
+using wide dividends. Both divisions must complete without an overflow exception.
+The context suite separately covers division by zero and overflow.
