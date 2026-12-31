@@ -34,7 +34,7 @@ for arch in x86_64 i386; do
 done
 
 bridge="$root/x86_64-unix/winemetal.so"
-lipo -verify_arch x86_64 "$bridge"
+lipo "$bridge" -verify_arch x86_64
 nm -gU "$bridge" > "$logs/exports"
 grep -q ' ___wine_unix_call_funcs$' "$logs/exports"
 grep -q ' ___wine_unix_call_wow64_funcs$' "$logs/exports"

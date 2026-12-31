@@ -3,6 +3,7 @@
 #define COBJMACROS
 #include <windows.h>
 #include <d3d11_1.h>
+#include <d3dcompiler.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -59,8 +60,37 @@ int main(int argc, char **argv) {
 
     ID3D11RenderTargetView *target;
     CHECK(ID3D11Device_CreateRenderTargetView(dev, (ID3D11Resource *)color, NULL, &target));
-    const float clear[] = {1, 0, 1, 1};
+    /* A clear alone doesn't exercise DXMT's LLVM shader translator. Draw a
+     * fullscreen triangle and require the pixel shader to replace black. */
+    const float clear[] = {0, 0, 0, 1};
     ID3D11DeviceContext_ClearRenderTargetView(ctx, target, clear);
+    static const char hlsl[] =
+        "float4 vs(uint id : SV_VertexID) : SV_Position {"
+        "  float2 uv = float2((id << 1) & 2, id & 2);"
+        "  return float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);"
+        "}"
+        "float4 ps() : SV_Target { return float4(1, 0, 1, 1); }";
+    ID3DBlob *code;
+    ID3D11VertexShader *vs;
+    ID3D11PixelShader *ps;
+    CHECK(D3DCompile(hlsl, sizeof(hlsl) - 1, NULL, NULL, NULL, "vs", "vs_5_0", 0, 0, &code, NULL));
+    CHECK(ID3D11Device_CreateVertexShader(dev, ID3D10Blob_GetBufferPointer(code),
+                                          ID3D10Blob_GetBufferSize(code), NULL, &vs));
+    ID3D10Blob_Release(code);
+    CHECK(D3DCompile(hlsl, sizeof(hlsl) - 1, NULL, NULL, NULL, "ps", "ps_5_0", 0, 0, &code, NULL));
+    CHECK(ID3D11Device_CreatePixelShader(dev, ID3D10Blob_GetBufferPointer(code),
+                                         ID3D10Blob_GetBufferSize(code), NULL, &ps));
+    ID3D10Blob_Release(code);
+    D3D11_VIEWPORT viewport = {0, 0, (float)desc.Width, (float)desc.Height, 0, 1};
+    ID3D11DeviceContext_RSSetViewports(ctx, 1, &viewport);
+    ID3D11DeviceContext_OMSetRenderTargets(ctx, 1, &target, NULL);
+    ID3D11DeviceContext_IASetPrimitiveTopology(ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    ID3D11DeviceContext_VSSetShader(ctx, vs, NULL, 0);
+    ID3D11DeviceContext_PSSetShader(ctx, ps, NULL, 0);
+    ID3D11DeviceContext_Draw(ctx, 3, 0);
+    ID3D11DeviceContext_ClearState(ctx);
+    ID3D11PixelShader_Release(ps);
+    ID3D11VertexShader_Release(vs);
     ID3D11DeviceContext_ResolveSubresource(ctx, (ID3D11Resource *)shared, 0,
                                           (ID3D11Resource *)color, 0, desc.Format);
     desc.SampleDesc.Count = 1;
