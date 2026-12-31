@@ -11,13 +11,14 @@ beyond the device's texel limit.
 Regression: tests/vkd3d-reserved/large-raw-buffer.c creates 2 GB raw/structured
 views and checks GPU reads through both at offsets through the last word.
 
+diff --git a/libs/vkd3d/resource.c b/libs/vkd3d/resource.c
+index 6a796ac..3e1c1da 100644
 --- a/libs/vkd3d/resource.c
 +++ b/libs/vkd3d/resource.c
-@@ -5296,6 +5296,23 @@
-     key.u.buffer.format = format;
-     key.u.buffer.offset = resource->mem.offset + offset * element_size;
-     key.u.buffer.size = size * element_size;
-+
+@@ -5496,6 +5496,23 @@ static bool vkd3d_create_buffer_view_for_resource(struct d3d12_device *device,
+     else
+         key.u.buffer.usage = VK_BUFFER_USAGE_2_STORAGE_TEXEL_BUFFER_BIT;
+ 
 +    /* Raw and structured shaders use the SSBO descriptor when available. The
 +     * companion texel view exists for descriptor type aliasing; do not exceed
 +     * the Vulkan limit while creating it. Keep the SSBO range and its byte
@@ -34,6 +35,7 @@ views and checks GPU reads through both at offsets through the last word.
 +            key.u.buffer.size = max_size;
 +        }
 +    }
- 
++
      return !!(*view = vkd3d_view_map_create_view(&resource->view_map, device, &key));
  }
+ 
