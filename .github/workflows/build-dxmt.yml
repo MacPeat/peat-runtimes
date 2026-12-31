@@ -28,13 +28,10 @@ permissions:
 jobs:
   build:
     # The Metal bridge and 3Shain's Wine build tools are Intel binaries.
-    # Xcode 16 includes the Metal compiler. This also avoids a component
-    # installation on the ephemeral runner.
-    runs-on: macos-15-intel
-    timeout-minutes: 90
+    runs-on: macos-26-intel
+    timeout-minutes: 75
     env:
       JOBS: '4'
-      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     steps:
       - uses: actions/checkout@v6
         with:
@@ -55,44 +52,56 @@ jobs:
           [[ $version =~ ^[0-9]+[.][0-9]+([.][0-9]+)?-r[1-9][0-9]*(-dev-[0-9a-f]{12})?$ ]]
           sha=$(awk -F/ 'NR==1 {print substr($NF,1,40)}' shared-dxmt/sources.tsv)
           [[ $sha =~ ^[0-9a-f]{40}$ ]]
-          llvm=$(awk '$1 == "llvm" {print $3}' shared-dxmt/sources.tsv)
+          llvm=$(awk '$1 == "llvm-darwin" {print $3}' shared-dxmt/sources.tsv)
           [[ $llvm =~ ^[0-9a-f]{64}$ ]]
           echo "llvm=$llvm" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "DXMT $version from [3Shain/dxmt@$sha](https://github.com/3Shain/dxmt/commit/$sha)" >> "$GITHUB_STEP_SUMMARY"
-          echo "LLVM_PREFIX=$RUNNER_TEMP/llvm-intel" >> "$GITHUB_ENV"
           echo "CACHE=$RUNNER_TEMP/archives" >> "$GITHUB_ENV"
       - name: Check all patches before installing build tools
         run: |
           mkdir "$RUNNER_TEMP/check" && cd "$RUNNER_TEMP/check"
           "$GITHUB_WORKSPACE/shared-dxmt/build.sh" --check
       - name: Check Xcode and Metal
-        timeout-minutes: 3
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           xcodebuild -version
+          if ! xcrun -sdk macosx metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
           xcrun -sdk macosx metal --version
           xcrun -sdk macosx --find metallib
-      - name: Install MinGW and Ninja bottles
-        timeout-minutes: 15
+      - name: Install MinGW and check build tools
+        timeout-minutes: 10
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_UPGRADE: '1'
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: '1'
         run: |
-          brew install --force-bottle mingw-w64 ninja
-          i686-w64-mingw32-gcc --version
-          x86_64-w64-mingw32-gcc --version
+          set -euo pipefail
+          # The Intel image has MinGW's dependencies. Upgrading them through
+          # Homebrew can trigger a source build of CMake on this runner.
+          for dep in gmp isl libmpc mpfr zstd; do
+            test -n "$(brew list --versions "$dep")"
+          done
+          brew install --force-bottle --ignore-dependencies mingw-w64
+          ninja --version
+          for target in x86_64 i686; do
+            "$target-w64-mingw32-gcc" --version
+            echo 'int main(void) { return 0; }' | "$target-w64-mingw32-gcc" -x c - -o "$RUNNER_TEMP/$target.exe"
+          done
       - name: Install Meson
         timeout-minutes: 5
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install meson==1.10.0
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
-      - name: Restore Intel LLVM
-        id: llvm
-        uses: actions/cache/restore@v5
+      - name: Cache verified LLVM downloads
+        uses: actions/cache@v5
         with:
-          path: ${{ runner.temp }}/llvm-intel
-          key: dxmt-llvm15-xcode16.4-${{ runner.arch }}-${{ steps.source.outputs.llvm }}-${{ hashFiles('shared-dxmt/build-llvm.sh') }}
+          path: ${{ runner.temp }}/archives/llvm-*.tar.xz
+          key: dxmt-llvm-downloads-${{ steps.source.outputs.llvm }}
       - name: Build and verify Wine overlays
         run: |
           set -euo pipefail
@@ -101,14 +110,8 @@ jobs:
           (cd dist && shasum -a 256 -c SHA256SUMS)
           for target in x86_64 i686; do
             "$target-w64-mingw32-gcc" -std=c11 -O2 -Wall -Wextra -Werror \
-              "$GITHUB_WORKSPACE/tests/dxmt-metalview/texture.c" -ld3d11 -ldxgi -ldxguid -o "$target-probe.exe"
+              "$GITHUB_WORKSPACE/tests/dxmt-metalview/texture.c" -ld3dcompiler -ld3d11 -ldxgi -ldxguid -o "$target-probe.exe"
           done
-      - name: Save LLVM from trusted builds
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.llvm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: ${{ runner.temp }}/llvm-intel
-          key: ${{ steps.llvm.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
